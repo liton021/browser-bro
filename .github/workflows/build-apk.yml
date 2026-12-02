@@ -42,17 +42,6 @@ jobs:
         id: build
         run: ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Capture build error if failed
-        if: failure()
-        run: |
-          ./gradlew :app:assembleRelease --no-daemon 2>&1 | tee /tmp/build.log || true
-          grep -E "^e: |error:|FAILED|What went wrong|> Task.*FAILED|Caused by" /tmp/build.log > build-error.txt || echo "No error lines found" >> build-error.txt
-          git config user.email "agent@arena.ai"
-          git config user.name "Arena Agent"
-          git add build-error.txt
-          git commit -m "ci: capture build error" || true
-          git push || true
-
       - name: List produced APKs
         run: find app/build/outputs/apk -name "*.apk" -print
 
