@@ -11,8 +11,8 @@ sealed class AiAction {
     data class Scroll(val direction: String) : AiAction()
     data class GoBack(val description: String) : AiAction()
     data class GoForward(val description: String) : AiAction()
-    data class GetSnapshot : AiAction()
-    data class GetPageText : AiAction()
+    object GetSnapshot : AiAction()
+    object GetPageText : AiAction()
     data class Wait(val condition: String) : AiAction()
     data class Handoff(val reason: String) : AiAction()
 

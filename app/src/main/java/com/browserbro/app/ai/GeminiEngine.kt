@@ -118,7 +118,9 @@ class GeminiEngine(
     private fun parseResponse(respBody: String, availableActions: List<AiAction>): AgentDecision {
         val root = gson.fromJson(respBody, JsonObject::class.java) ?: return AgentDecision("No parseable response.", emptyList())
         val candidates = root.getAsJsonArray("candidates") ?: return AgentDecision("No candidates.", emptyList())
-        val candidate = candidates.firstOrNull()?.asJsonObject ?: return AgentDecision("No content.", emptyList())
+        val firstCandidate = candidates.firstOrNull()
+        val candidate = if (firstCandidate != null && firstCandidate.isJsonObject()) firstCandidate.getAsJsonObject() else null
+            ?: return AgentDecision("No content.", emptyList())
         val content = candidate.getAsJsonObject("content") ?: return AgentDecision(null, emptyList())
         val parts = content.getAsJsonArray("parts") ?: return AgentDecision(null, emptyList())
 
@@ -126,13 +128,15 @@ class GeminiEngine(
         val actions = mutableListOf<AiAction>()
 
         for (part in parts) {
-            val p = part.asJsonObject ?: continue
+            val p = if (part.isJsonObject()) part.getAsJsonObject() else continue
             if (p.has("text")) {
-                text = p.get("text").asString
+                val t = p.get("text")
+                if (t != null && t.isJsonPrimitive()) text = t.getAsString()
             }
             val fnCall = p.getAsJsonObject("functionCall")
             if (fnCall != null) {
-                val name = fnCall.get("name").asString
+                val nameElem = fnCall.get("name")
+                val name = if (nameElem != null && nameElem.isJsonPrimitive()) nameElem.getAsString() else ""
                 val args = fnCall.getAsJsonObject("args")
                 actions.add(actionFromToolCall(name, args))
             }
@@ -141,19 +145,23 @@ class GeminiEngine(
         return AgentDecision(text, actions)
     }
 
+    private fun jsonStr(elem: com.google.gson.JsonElement?): String {
+        return if (elem != null && elem.isJsonPrimitive()) elem.getAsString() else ""
+    }
+
     private fun actionFromToolCall(name: String, args: com.google.gson.JsonObject?): AiAction {
         val a = args ?: com.google.gson.JsonObject()
         return when (name) {
-            "navigate" -> AiAction.Navigate(a.get("url")?.asString ?: "")
-            "click" -> AiAction.Click(a.get("ref")?.asString ?: "", a.get("description")?.asString ?: "element")
-            "type" -> AiAction.Type(a.get("ref")?.asString ?: "", a.get("text")?.asString ?: "", a.get("description")?.asString ?: "field")
-            "scroll" -> AiAction.Scroll(a.get("direction")?.asString ?: "down")
+            "navigate" -> AiAction.Navigate(jsonStr(a.get("url")))
+            "click" -> AiAction.Click(jsonStr(a.get("ref")), jsonStr(a.get("description")).ifBlank { "element" })
+            "type" -> AiAction.Type(jsonStr(a.get("ref")), jsonStr(a.get("text")), jsonStr(a.get("description")).ifBlank { "field" })
+            "scroll" -> AiAction.Scroll(jsonStr(a.get("direction")).ifBlank { "down" })
             "go_back" -> AiAction.GoBack("back")
             "go_forward" -> AiAction.GoForward("forward")
             "get_snapshot" -> AiAction.GetSnapshot
             "get_page_text" -> AiAction.GetPageText
-            "wait" -> AiAction.Wait(a.get("condition")?.asString ?: "")
-            "handoff" -> AiAction.Handoff(a.get("reason")?.asString ?: "manual")
+            "wait" -> AiAction.Wait(jsonStr(a.get("condition")))
+            "handoff" -> AiAction.Handoff(jsonStr(a.get("reason")).ifBlank { "manual" })
             else -> AiAction.GetSnapshot
         }
     }
