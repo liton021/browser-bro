@@ -1,8 +1,7 @@
 > Task :app:compileReleaseKotlin FAILED
-e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:23:23 Unresolved reference 'HOME_URL'.
-e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:107:13 'onJsAlert' overrides nothing.
+e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/BrowserViewModel.kt:69:48 Unresolved reference 'HOME_URL'.
+e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:106:13 'onJsAlert' overrides nothing.
 e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:110:13 'onJsConfirm' overrides nothing.
-e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:113:13 'onJsPrompt' overrides nothing.
-e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:114:33 Too many arguments for 'fun confirm(): Unit'.
+e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/browser/BrowserController.kt:114:13 'onJsPrompt' overrides nothing.
 * What went wrong:
-BUILD FAILED in 18s
+BUILD FAILED in 15s
