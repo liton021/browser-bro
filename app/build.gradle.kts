@@ -76,10 +76,6 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 dependencies {
     // Compose
     val composeBom = platform("androidx.compose:compose-bom:2024.09.02")

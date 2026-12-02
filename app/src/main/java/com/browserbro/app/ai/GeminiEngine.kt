@@ -9,6 +9,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Gemini API implementation of [AiEngine]. Uses the generateContent endpoint
@@ -77,7 +78,7 @@ class GeminiEngine(
 
         val req = Request.Builder()
             .url(url)
-            .post(RequestBody.create(body.toString().toMediaType("application/json"), null))
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
         try {
@@ -116,10 +117,10 @@ class GeminiEngine(
 
     private fun parseResponse(respBody: String, availableActions: List<AiAction>): AgentDecision {
         val root = gson.fromJson(respBody, JsonObject::class.java) ?: return AgentDecision("No parseable response.", emptyList())
-        val candidates = root.asJsonArray("candidates") ?: return AgentDecision("No candidates.", emptyList())
+        val candidates = root.getAsJsonArray("candidates") ?: return AgentDecision("No candidates.", emptyList())
         val candidate = candidates.firstOrNull()?.asJsonObject ?: return AgentDecision("No content.", emptyList())
-        val content = candidate.asJsonObject("content") ?: return AgentDecision(null, emptyList())
-        val parts = content.asJsonArray("parts") ?: return AgentDecision(null, emptyList())
+        val content = candidate.getAsJsonObject("content") ?: return AgentDecision(null, emptyList())
+        val parts = content.getAsJsonArray("parts") ?: return AgentDecision(null, emptyList())
 
         var text: String? = null
         val actions = mutableListOf<AiAction>()
@@ -129,10 +130,10 @@ class GeminiEngine(
             if (p.has("text")) {
                 text = p.get("text").asString
             }
-            val fnCall = p.asJsonObject("functionCall")
+            val fnCall = p.getAsJsonObject("functionCall")
             if (fnCall != null) {
                 val name = fnCall.get("name").asString
-                val args = fnCall.asJsonObject("args")
+                val args = fnCall.getAsJsonObject("args")
                 actions.add(actionFromToolCall(name, args))
             }
         }
