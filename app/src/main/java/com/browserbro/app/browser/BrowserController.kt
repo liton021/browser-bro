@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -101,21 +100,7 @@ class BrowserController(context: Context) {
             ): Boolean = false
         }
 
-        webView.webChromeClient = object : WebChromeClient() {
-            // Handle JS alerts/confirms/prompts gracefully.
-            override fun onJsAlert(view: WebView?, msg: String?, result: android.webkit.JsResult?): Boolean {
-                result?.confirm()
-                return true
-            }
-            override fun onJsConfirm(view: WebView?, msg: String?, result: android.webkit.JsResult?): Boolean {
-                result?.confirm()
-                return true
-            }
-            override fun onJsPrompt(view: WebView?, msg: String?, def: String?, result: android.webkit.JsResult?): Boolean {
-                result?.confirm()
-                return true
-            }
-        }
+        // Default WebChromeClient handles JS dialogs.
 
         webView.addJavascriptInterface(SnapshotBridge(this), "BbBroBridge")
 

@@ -10,6 +10,7 @@ import com.browserbro.app.ai.ChatMessage
 import com.browserbro.app.ai.GeminiEngine
 import com.browserbro.app.ai.Role
 import com.browserbro.app.browser.BrowserController
+import com.browserbro.app.browser.HOME_URL
 import com.browserbro.app.browser.BrowserTab
 import com.browserbro.app.data.BookmarkEntity
 import com.browserbro.app.data.BrowserDao
@@ -66,7 +67,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         newTab()
     }
 
-    fun newTab(url: String = BrowserController.HOME_URL, incognito: Boolean = false) {
+    fun newTab(url: String = HOME_URL, incognito: Boolean = false) {
         val tab = browser.newTab(url, incognito)
         refreshTabs()
     }
