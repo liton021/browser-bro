@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
+/** Default home page loaded in new tabs. */
+const val HOME_URL = "https://www.google.com"
+
 /** A single browser tab. */
 class BrowserTab(
     val id: String,
@@ -43,10 +46,6 @@ class BrowserController(context: Context) {
 
     // Maps a snapshot ref id -> a short description of the element.
     private val elementDescriptions = mutableMapOf<String, String>()
-
-    companion object {
-        const val HOME_URL = "https://www.google.com"
-    }
 
     val tabList: List<BrowserTab> get() = tabs.toList()
     val active: BrowserTab? get() = activeTab
@@ -104,14 +103,17 @@ class BrowserController(context: Context) {
 
         webView.webChromeClient = object : WebChromeClient() {
             // Handle JS alerts/confirms/prompts gracefully.
-            override fun onJsAlert(view: WebView?, msg: String?, result: android.webkit.JsResult?) {
+            override fun onJsAlert(view: WebView?, msg: String?, result: android.webkit.JsResult?): Boolean {
                 result?.confirm()
+                return true
             }
-            override fun onJsConfirm(view: WebView?, msg: String?, result: android.webkit.JsResult?) {
+            override fun onJsConfirm(view: WebView?, msg: String?, result: android.webkit.JsResult?): Boolean {
                 result?.confirm()
+                return true
             }
-            override fun onJsPrompt(view: WebView?, msg: String?, def: String?, result: android.webkit.JsResult?) {
-                result?.confirm(def ?: "")
+            override fun onJsPrompt(view: WebView?, msg: String?, def: String?, result: android.webkit.JsResult?): Boolean {
+                result?.confirm()
+                return true
             }
         }
 
