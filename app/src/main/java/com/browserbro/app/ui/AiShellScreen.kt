@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.browserbro.app.BrowserViewModel
@@ -59,8 +61,10 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
     val provider by viewModel.activeAi.collectAsState()
 
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var isLoading by remember { mutableStateOf(false) }
     var downloadAwaitingPermission by remember { mutableStateOf<DownloadRequest?>(null) }
+    val snapshots by viewModel.snapshots.collectAsState()
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
     val currentId = activeTab?.id
@@ -103,6 +107,10 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                         onToggleExpand = { viewModel.toggleBrowserPanelExpanded() }
                     )
                     AiActivityStrip(step = steps.lastOrNull(), running = running)
+                    PanelDragHandle(
+                        expanded = inlineExpanded,
+                        onToggle = { viewModel.toggleBrowserPanelExpanded() }
+                    )
                 }
             }
 
@@ -161,6 +169,12 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                 onModelChanged = { viewModel.refreshActiveAi() },
                 onThinkingChanged = { viewModel.setThinkingLevel(it) },
                 onOpenBrowser = { viewModel.showBrowserPanel(expand = true) },
+                snapshots = snapshots,
+                onOpenSnapshot = { url ->
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.openSnapshot(url)
+                    isLoading = true
+                },
                 onBrowseUrl = { input ->
                     viewModel.navigate(input)
                     isLoading = true

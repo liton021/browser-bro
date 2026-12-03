@@ -107,6 +107,12 @@ class BrowserController(context: Context) {
     /** Set by the ViewModel to show the download permission/enqueue flow. */
     var onDownloadRequested: ((DownloadRequest) -> Unit)? = null
 
+    /**
+     * Called whenever the active tab finishes loading a page. Used to capture a
+     * small thumbnail for the chat's page cards.
+     */
+    var onPageLoaded: ((BrowserTab) -> Unit)? = null
+
     val tabList: List<BrowserTab> get() = tabs.toList()
     val active: BrowserTab? get() = activeTab
 
@@ -176,6 +182,7 @@ class BrowserController(context: Context) {
                     )
                 }
                 onPageFinished?.invoke(tab, url ?: tab.url, title)
+                onPageLoaded?.invoke(tab)
             }
 
             override fun shouldOverrideUrlLoading(

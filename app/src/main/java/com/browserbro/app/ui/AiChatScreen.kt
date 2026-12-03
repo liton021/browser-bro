@@ -103,6 +103,7 @@ import com.browserbro.app.ai.AgentStep
 import com.browserbro.app.ai.AiProvider
 import com.browserbro.app.ai.AiProviderStore
 import com.browserbro.app.ai.ChatMessage
+import com.browserbro.app.ai.PageSnapshot
 import com.browserbro.app.ai.Role
 import com.browserbro.app.ai.SavedAnswerStore
 import com.browserbro.app.ai.StepStatus
@@ -138,6 +139,8 @@ internal fun AiChatScreen(
     onThinkingChanged: (ThinkingLevel) -> Unit,
     onOpenBrowser: () -> Unit,
     onBrowseUrl: (String) -> Unit,
+    snapshots: List<PageSnapshot> = emptyList(),
+    onOpenSnapshot: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var input by remember { mutableStateOf("") }
@@ -238,6 +241,16 @@ internal fun AiChatScreen(
                         if (index == lastUserIndex && (steps.isNotEmpty() || running)) {
                             Spacer(modifier = Modifier.height(14.dp))
                             AgentTimeline(steps = steps, running = running, onOpenBrowser = onOpenBrowser)
+                        }
+                        // Pages the AI opened while answering this turn, shown as
+                        // real cards you can tap back into.
+                        if (index == lastUserIndex && snapshots.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                snapshots.takeLast(3).reversed().forEach { snapshot ->
+                                    PageCard(snapshot = snapshot, onOpen = onOpenSnapshot)
+                                }
+                            }
                         }
                     }
                 }

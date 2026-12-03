@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
@@ -13,6 +14,8 @@ import com.browserbro.app.ai.AiAction
 import com.browserbro.app.ai.AiEngine
 import com.browserbro.app.ai.ChatMessage
 import com.browserbro.app.ai.MultiProviderEngine
+import com.browserbro.app.ai.PageSnapshot
+import com.browserbro.app.ai.PageSnapshotStore
 import com.browserbro.app.ai.Role
 import com.browserbro.app.ai.AiProviderStore
 import com.browserbro.app.ai.Prefs
@@ -91,6 +94,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _onboardingComplete = MutableStateFlow(false)
     val onboardingComplete: StateFlow<Boolean> = _onboardingComplete.asStateFlow()
 
+    /** Page thumbnails shown as cards in the chat. */
+    private val snapshotStore = PageSnapshotStore()
+    private val _snapshots = MutableStateFlow<List<PageSnapshot>>(emptyList())
+    val snapshots: StateFlow<List<PageSnapshot>> = _snapshots.asStateFlow()
+
     // --- AI-first shell state -------------------------------------------
     /** Inline browser panel visibility (collapsed by default, per design). */
     private val _showInlineBrowser = MutableStateFlow(false)
@@ -129,6 +137,27 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             Prefs.get(onboardingPrefs, keyOnboardingComplete, "") == "1" ||
                 AiProviderStore.all().isNotEmpty()
         browser.onDownloadRequested = { request -> _pendingDownload.value = request }
+        // Capture a thumbnail whenever the AI finishes a page, so the chat can
+        // show a real card for what it looked at.
+        browser.onPageLoaded = { tab ->
+            val wv = tab.webView ?: return@onPageLoaded
+            if (tab.url.isBlank() || tab.url == HOME_URL) return@onPageLoaded
+            viewModelScope.launch(Dispatchers.Main) {
+                val shot = runCatching {
+                    val bmp = Bitmap.createBitmap(
+                        wv.width.coerceAtLeast(1),
+                        wv.height.coerceAtLeast(1),
+                        Bitmap.Config.RGB_565
+                    )
+                    val canvas = android.graphics.Canvas(bmp)
+                    wv.draw(canvas)
+                    bmp
+                }.getOrNull() ?: return@launch
+                snapshotStore.add(PageSnapshot.capture(shot, tab.url, tab.title))
+                shot.recycle()
+                _snapshots.value = snapshotStore.all()
+            }
+        }
         // Start with one blank tab.
         newTab()
         viewModelScope.launch {
@@ -296,12 +325,28 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun sendMessage(text: String) {
+        // "Open example.com" / "go to youtube" -> let the agent browse, and make
+        // the inline panel visible so the user can watch the AI work.
+        val lower = text.trim().lowercase()
+        val looksLikeBrowse = lower.startsWith("open ") ||
+            lower.startsWith("go to ") ||
+            lower.startsWith("visit ") ||
+            lower.startsWith("browse ")
+        if (looksLikeBrowse) showBrowserPanel(expand = true)
         agent.run(text)
     }
 
     fun clearChat() {
         _messages.value = emptyList()
+        snapshotStore.clear()
+        _snapshots.value = emptyList()
         agent.reset()
+    }
+
+    /** Opens a page from a chat page card, keeping it inside the inline panel. */
+    fun openSnapshot(url: String) {
+        navigate(url)
+        showBrowserPanel(expand = true)
     }
 
     fun approveAction(action: AiAction) { agent.approve(action) }
