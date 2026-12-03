@@ -1,52 +1,51 @@
 === Build errors ===
 53:> Task :app:compileReleaseKotlin FAILED
-54:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:241:17 None of the following candidates is applicable:
-57:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:244:35 Unresolved reference 'it'.
-58:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:245:37 Unresolved reference 'it'.
-59:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:248:37 @Composable invocations can only happen from the context of a @Composable function
-60:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:274:45 Unresolved reference 'size'.
-61:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:323:112 Unresolved reference 'size'.
-62:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:352:59 Unresolved reference 'size'.
-63:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:356:37 Unresolved reference 'size'.
-64:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:400:113 Unresolved reference 'size'.
-65:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:447:115 Unresolved reference 'size'.
-70:* What went wrong:
-71:Execution failed for task ':app:compileReleaseKotlin'.
-81:org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileReleaseKotlin'.
-142:Caused by: org.gradle.workers.internal.DefaultWorkerExecutor$WorkExecutionException: A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-300:Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
-333:BUILD FAILED in 16s
+54:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:242:17 None of the following candidates is applicable:
+57:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:245:35 Unresolved reference 'it'.
+58:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:246:37 Unresolved reference 'it'.
+59:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:249:37 @Composable invocations can only happen from the context of a @Composable function
+60:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:256:70 Unresolved reference 'single'.
+61:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:472:17 None of the following candidates is applicable:
+64:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:474:47 Unresolved reference 'it'.
+65:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:476:37 @Composable invocations can only happen from the context of a @Composable function
+66:e: file:///home/runner/work/browser-bro/browser-bro/app/src/main/java/com/browserbro/app/ui/BrowserScreen.kt:485:70 Unresolved reference 'single'.
+71:* What went wrong:
+72:Execution failed for task ':app:compileReleaseKotlin'.
+82:org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileReleaseKotlin'.
+114:Caused by: org.gradle.workers.internal.DefaultWorkerExecutor$WorkExecutionException: A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+243:Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
+276:BUILD FAILED in 19s
 === Context around 'What went wrong' ===
-70:* What went wrong:
-71-Execution failed for task ':app:compileReleaseKotlin'.
-72-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-73-   > Compilation error. See log for more details
-74-
-75-* Try:
-76-> Run with --info or --debug option to get more log output.
-77-> Run with --scan to get full insights.
-78-> Get more help at https://help.gradle.org.
-79-
-80-* Exception is:
-81-org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileReleaseKotlin'.
-82-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)
-83-	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:293)
-84-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:128)
-85-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
-86-	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
-87-	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
-88-	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
-89-	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
-90-	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
-91-	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
-92-	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
-93-	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
-94-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
-95-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+71:* What went wrong:
+72-Execution failed for task ':app:compileReleaseKotlin'.
+73-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+74-   > Compilation error. See log for more details
+75-
+76-* Try:
+77-> Run with --info or --debug option to get more log output.
+78-> Run with --scan to get full insights.
+79-> Get more help at https://help.gradle.org.
+80-
+81-* Exception is:
+82-org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileReleaseKotlin'.
+83-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)
+84-	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:293)
+85-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:128)
+86-	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+87-	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+88-	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+89-	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+90-	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+91-	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+92-	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+93-	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+94-	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+95-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+96-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
 === Last 40 lines ===
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
-	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
 Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
@@ -82,5 +81,5 @@ Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilat
 	... 2 more
 
 
-BUILD FAILED in 16s
+BUILD FAILED in 19s
 38 actionable tasks: 1 executed, 37 up-to-date
