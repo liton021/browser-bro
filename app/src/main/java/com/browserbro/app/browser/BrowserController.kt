@@ -2,7 +2,6 @@ package com.browserbro.app.browser
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -43,6 +42,25 @@ class BrowserController(context: Context) {
     private var activeTab: BrowserTab? = null
     private var nextTabId = 0
 
+    private val prefs = appContext.getSharedPreferences("browserbro", Context.MODE_PRIVATE)
+    private val defaultUserAgent = WebSettings.getDefaultUserAgent(appContext)
+    private val desktopUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+    /** Desktop-site mode persists across sessions (Chrome does the same). */
+    val isDesktopMode: Boolean get() = prefs.getBoolean("desktop_site", false)
+
+    /** Switch every open tab between mobile and desktop rendering. */
+    fun setDesktopMode(enabled: Boolean) {
+        prefs.edit().putBoolean("desktop_site", enabled).apply()
+        tabs.forEach { tab ->
+            tab.webView?.let { wv ->
+                wv.settings.userAgentString = if (enabled) desktopUserAgent else defaultUserAgent
+                wv.reload()
+            }
+        }
+    }
+
     // Maps a snapshot ref id -> a short description of the element.
     private val elementDescriptions = mutableMapOf<String, String>()
 
@@ -77,12 +95,10 @@ class BrowserController(context: Context) {
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.userAgentString = if (isDesktopMode) desktopUserAgent else defaultUserAgent
 
-        // Privacy: isolate incognito tabs.
-        if (tab.isIncognito) {
-            // No persistent cookies for incognito.
-            CookieManager.getInstance().removeAllCookies(null)
-        }
+        // Note: WebView has no per-tab cookie jar, so incognito tabs only skip
+        // history here. Wiping cookies would log out the normal tabs too.
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -94,6 +110,17 @@ class BrowserController(context: Context) {
                 tab.isLoading = false
                 tab.url = url ?: tab.url
                 val title = view?.title ?: ""
+                if (isDesktopMode) {
+                    // Render at a desktop width so the layout matches Chrome's
+                    // "Desktop site" toggle.
+                    view?.evaluateJavascript(
+                        "(function(){var m=document.querySelector('meta[name=viewport]');" +
+                            "if(m){m.setAttribute('content','width=1280');}else{" +
+                            "var n=document.createElement('meta');n.name='viewport';" +
+                            "n.content='width=1280';document.head.appendChild(n);}})()",
+                        null
+                    )
+                }
                 onPageFinished?.invoke(tab, url ?: tab.url, title)
             }
 

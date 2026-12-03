@@ -1,10 +1,11 @@
 package com.browserbro.app.ui
 
+import android.content.Intent
+import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,12 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -25,94 +23,166 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.browserbro.app.BrowserViewModel
 import com.browserbro.app.WebViewHost
 import com.browserbro.app.ai.AiAction
-import com.browserbro.app.browser.BrowserTab
 import com.browserbro.app.browser.HOME_URL
-
-// Chrome dark palette, matched to the reference screenshot.
-private val ChromeToolbarBg = Color(0xFF202124)
-private val ChromeOmniboxBg = Color(0xFF303134)
-private val ChromeOmniboxFocusedBg = Color(0xFF3C4043)
-private val ChromeTextColor = Color(0xFFE8EAED)
-private val ChromeHintColor = Color(0xFF9AA0A6)
-private val ChromeIconColor = Color(0xFFE8EAED)
-private val ChromeAccent = Color(0xFF8AB4F8)
-private val SheetBg = Color(0xFF202124)
-private val SheetRowBg = Color(0xFF292A2D)
-private val SheetRowActiveBg = Color(0xFF3C4043)
+import com.browserbro.app.data.BookmarkEntity
+import com.browserbro.app.data.HistoryEntity
+import kotlinx.coroutines.launch
 
 private const val OmniboxHint = "Search or type URL"
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(viewModel: BrowserViewModel) {
     val tabs by viewModel.tabs.collectAsState()
     val activeTabId by viewModel.activeTabId.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
     val pendingAction by viewModel.agent.pendingAction.collectAsState()
+    val bookmarkedUrls by viewModel.bookmarkedUrls.collectAsState()
+    val desktopMode by viewModel.desktopMode.collectAsState()
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
     val currentId = activeTab?.id
+    val currentUrl = activeTab?.url ?: ""
 
     var isLoading by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var showDeleteData by remember { mutableStateOf(false) }
+    var showFind by remember { mutableStateOf(false) }
 
-    // System back navigates web history first.
-    BackHandler(enabled = activeTab?.webView?.canGoBack() == true) {
-        activeTab?.webView?.goBack()
+    var findQuery by remember { mutableStateOf("") }
+    var findCurrent by remember { mutableStateOf(0) }
+    var findTotal by remember { mutableStateOf(0) }
+
+    var historyItems by remember { mutableStateOf<List<HistoryEntity>>(emptyList()) }
+    var bookmarkItems by remember { mutableStateOf<List<BookmarkEntity>>(emptyList()) }
+
+    val findWebView = activeTab?.webView
+
+    // Find-in-page results are delivered asynchronously by the WebView.
+    DisposableEffect(currentId, currentUrl, showFind) {
+        if (showFind) {
+            findWebView?.setFindListener { activeMatch, matches, _ ->
+                findCurrent = activeMatch
+                findTotal = matches
+            }
+        }
+        onDispose {
+            findWebView?.setFindListener(null)
+            findWebView?.clearMatches()
+        }
     }
+
+    LaunchedEffect(findQuery, showFind, currentId, currentUrl) {
+        if (!showFind) return@LaunchedEffect
+        val wv = findWebView ?: return@LaunchedEffect
+        if (findQuery.isBlank()) {
+            wv.clearMatches()
+            findCurrent = 0
+            findTotal = 0
+        } else {
+            wv.findAllAsync(findQuery)
+        }
+    }
+
+    LaunchedEffect(showHistory) {
+        if (showHistory) historyItems = viewModel.getHistory()
+    }
+    LaunchedEffect(showBookmarks) {
+        if (showBookmarks) bookmarkItems = viewModel.getBookmarks()
+    }
+
+    // System back closes the find bar first, then walks web history.
+    BackHandler(enabled = showFind || activeTab?.webView?.canGoBack() == true) {
+        if (showFind) showFind = false else activeTab?.webView?.goBack()
+    }
+
+    val menuActions = ChromeMenuActions(
+        canGoBack = activeTab?.webView?.canGoBack() == true,
+        canGoForward = activeTab?.webView?.canGoForward() == true,
+        isBookmarked = currentUrl.isNotBlank() && currentUrl in bookmarkedUrls,
+        desktopMode = desktopMode,
+        onBack = { activeTab?.webView?.goBack() },
+        onForward = { activeTab?.webView?.goForward() },
+        onToggleBookmark = { activeTab?.let { viewModel.toggleBookmark(it.url, it.title) } },
+        onReload = {
+            activeTab?.webView?.reload()
+            isLoading = true
+        },
+        onNewTab = { viewModel.newTab() },
+        onNewIncognitoTab = { viewModel.newTab(incognito = true) },
+        onHistory = { showHistory = true },
+        onDeleteBrowsingData = { showDeleteData = true },
+        onBookmarks = { showBookmarks = true },
+        onShare = {
+            activeTab?.let { tab ->
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, tab.title)
+                    putExtra(Intent.EXTRA_TEXT, tab.url)
+                }
+                context.startActivity(Intent.createChooser(send, "Share link"))
+            }
+        },
+        onFindInPage = {
+            findQuery = ""
+            findCurrent = 0
+            findTotal = 0
+            showFind = true
+        },
+        onToggleDesktopSite = { viewModel.setDesktopMode(!desktopMode) },
+        onSettings = { viewModel.openSettings() },
+    )
 
     Column(modifier = Modifier.fillMaxSize().background(ChromeToolbarBg)) {
         ChromeTopBar(
             tabCount = tabs.size,
-            url = activeTab?.url ?: "",
+            url = currentUrl,
             isLoading = isLoading,
+            menuActions = menuActions,
             onHome = {
                 activeTab?.webView?.loadUrl(HOME_URL)
                 isLoading = true
@@ -127,12 +197,19 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
             },
             onNewTab = { viewModel.newTab() },
             onOpenTabs = { showTabs = true },
-            onReload = {
-                activeTab?.webView?.reload()
-                isLoading = true
-            },
-            onSettings = { viewModel.openSettings() },
         )
+
+        if (showFind) {
+            FindBar(
+                query = findQuery,
+                onQueryChange = { findQuery = it },
+                current = findCurrent,
+                total = findTotal,
+                onPrevious = { findWebView?.findNext(false) },
+                onNext = { findWebView?.findNext(true) },
+                onClose = { showFind = false }
+            )
+        }
 
         // Web content fills everything below the toolbar. Every tab keeps its
         // own WebView alive; only the active one is visible/interactive.
@@ -176,6 +253,52 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         )
     }
 
+    if (showHistory) {
+        HistorySheet(
+            items = historyItems,
+            onOpen = {
+                viewModel.navigate(it.url)
+                showHistory = false
+            },
+            onClearAll = {
+                viewModel.clearHistory()
+                historyItems = emptyList()
+            },
+            onDismiss = { showHistory = false }
+        )
+    }
+
+    if (showBookmarks) {
+        BookmarksSheet(
+            items = bookmarkItems,
+            onOpen = {
+                viewModel.navigate(it.url)
+                showBookmarks = false
+            },
+            onDelete = { bookmark ->
+                scope.launch {
+                    viewModel.toggleBookmarkNow(bookmark.url, bookmark.title)
+                    bookmarkItems = viewModel.getBookmarks()
+                }
+            },
+            onDismiss = { showBookmarks = false }
+        )
+    }
+
+    if (showDeleteData) {
+        DeleteBrowsingDataDialog(
+            onDismiss = { showDeleteData = false },
+            onDelete = { history, cookies, cache ->
+                if (history) viewModel.clearHistory()
+                if (cookies) {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                }
+                if (cache) activeTab?.webView?.clearCache(true)
+            }
+        )
+    }
+
     pendingAction?.let { action ->
         PermissionDialog(
             action = action,
@@ -197,13 +320,12 @@ private fun ChromeTopBar(
     tabCount: Int,
     url: String,
     isLoading: Boolean,
+    menuActions: ChromeMenuActions,
     onHome: () -> Unit,
     onNavigate: (String) -> Unit,
     onStop: () -> Unit,
     onNewTab: () -> Unit,
     onOpenTabs: () -> Unit,
-    onReload: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue(displayUrl(url))) }
@@ -325,35 +447,11 @@ private fun ChromeTopBar(
 
             Box {
                 ChromeIconButton(Icons.Filled.MoreVert, "More options") { menuOpen = true }
-                DropdownMenu(
+                ChromeMenuSurface(
                     expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("New tab") },
-                        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onNewTab()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Reload") },
-                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onReload()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Settings") },
-                        leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onSettings()
-                        }
-                    )
-                }
+                    actions = menuActions,
+                    onDismiss = { menuOpen = false }
+                )
             }
         }
     }
@@ -374,111 +472,6 @@ private fun ChromeIconButton(icon: ImageVector, description: String, onClick: ()
             tint = ChromeIconColor,
             modifier = Modifier.size(24.dp)
         )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Tab switcher (Chrome-style bottom sheet)
-// ---------------------------------------------------------------------------
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TabsSheet(
-    tabs: List<BrowserTab>,
-    activeTabId: String?,
-    onSelect: (BrowserTab) -> Unit,
-    onClose: (BrowserTab) -> Unit,
-    onNewTab: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetBg,
-        contentColor = ChromeTextColor
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Tabs",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = onNewTab) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = null,
-                        tint = ChromeAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New tab", color = ChromeAccent)
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(tabs, key = { it.id }) { tab ->
-                    val isActive = tab.id == activeTabId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isActive) SheetRowActiveBg else SheetRowBg)
-                            .clickable { onSelect(tab) }
-                            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tab.title.ifBlank {
-                                    displayUrl(tab.url).ifBlank { "New tab" }
-                                },
-                                color = ChromeTextColor,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = displayUrl(tab.url),
-                                color = ChromeHintColor,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable { onClose(tab) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "Close tab",
-                                tint = ChromeIconColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -515,20 +508,4 @@ private fun PermissionDialog(
             TextButton(onClick = onDeny) { Text("Deny") }
         }
     )
-}
-
-/**
- * Chrome shows the bare domain in the omnibox: drop the scheme, "www." and
- * the trailing slash (e.g. "https://www.google.com/" -> "google.com").
- */
-private fun displayUrl(url: String): String {
-    if (url.isBlank()) return ""
-    var s = url.trim()
-    s = when {
-        s.startsWith("https://") -> s.removePrefix("https://")
-        s.startsWith("http://") -> s.removePrefix("http://")
-        else -> s
-    }
-    if (s.startsWith("www.")) s = s.removePrefix("www.")
-    return s.trimEnd('/')
 }

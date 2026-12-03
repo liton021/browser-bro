@@ -42,6 +42,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
     val tabs: StateFlow<List<BrowserTab>> = _tabs.asStateFlow()
 
+    private val _desktopMode = MutableStateFlow(browser.isDesktopMode)
+    val desktopMode: StateFlow<Boolean> = _desktopMode.asStateFlow()
+
+    private val _bookmarkedUrls = MutableStateFlow<Set<String>>(emptySet())
+    val bookmarkedUrls: StateFlow<Set<String>> = _bookmarkedUrls.asStateFlow()
+
     private val _activeTabId = MutableStateFlow<String?>(null)
     val activeTabId: StateFlow<String?> = _activeTabId.asStateFlow()
 
@@ -65,6 +71,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         com.browserbro.app.ai.SharedPrefsHolder.init(app)
         // Start with one blank tab.
         newTab()
+        viewModelScope.launch {
+            _bookmarkedUrls.value = dao.getAllBookmarks().map { it.url }.toSet()
+        }
+    }
+
+    fun setDesktopMode(enabled: Boolean) {
+        browser.setDesktopMode(enabled)
+        _desktopMode.value = enabled
     }
 
     fun newTab(url: String = HOME_URL, incognito: Boolean = false) {
@@ -130,14 +144,18 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Bookmarks ----------
     fun toggleBookmark(url: String, title: String) {
-        viewModelScope.launch {
-            val existing = dao.getBookmarkByUrl(url)
-            if (existing == null) {
-                dao.addBookmark(BookmarkEntity(url = url, title = title.ifBlank { url }, createdAt = System.currentTimeMillis()))
-            } else {
-                dao.deleteBookmarkByUrl(url)
-            }
+        viewModelScope.launch { toggleBookmarkNow(url, title) }
+    }
+
+    /** Awaitable bookmark toggle, used when a sheet must refresh right after. */
+    suspend fun toggleBookmarkNow(url: String, title: String) {
+        val existing = dao.getBookmarkByUrl(url)
+        if (existing == null) {
+            dao.addBookmark(BookmarkEntity(url = url, title = title.ifBlank { url }, createdAt = System.currentTimeMillis()))
+        } else {
+            dao.deleteBookmarkByUrl(url)
         }
+        _bookmarkedUrls.value = dao.getAllBookmarks().map { it.url }.toSet()
     }
 
     suspend fun getBookmarks(): List<BookmarkEntity> = dao.getAllBookmarks()
