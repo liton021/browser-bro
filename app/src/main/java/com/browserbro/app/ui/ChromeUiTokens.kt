@@ -21,7 +21,7 @@ internal val SheetRowActiveBg = Color(0xFF3C4043)
  * the trailing slash (e.g. "https://www.google.com/" -> "google.com").
  */
 internal fun displayUrl(url: String): String {
-    if (url.isBlank()) return ""
+    if (url.isBlank() || url == "cosmos://home" || url == "about:blank") return ""
     var s = url.trim()
     s = when {
         s.startsWith("https://") -> s.removePrefix("https://")

@@ -141,6 +141,16 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         _tabs.value = browser.tabList
     }
 
+    /** Show the native Cosmos home screen in the active tab. */
+    fun goHome() {
+        val tab = browser.active ?: return
+        tab.url = HOME_URL
+        tab.title = ""
+        // Clear any loaded page; the home screen is drawn natively.
+        tab.webView?.loadUrl("about:blank")
+        refreshTabs()
+    }
+
     fun selectTab(tab: BrowserTab) {
         browser.activate(tab)
         _activeTabId.value = tab.id

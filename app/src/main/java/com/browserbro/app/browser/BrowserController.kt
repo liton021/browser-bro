@@ -23,8 +23,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-/** Default home page loaded in new tabs. */
-const val HOME_URL = "https://www.google.com"
+/** Default home page. An internal marker: the native Cosmos home screen is
+ *  shown for this URL instead of loading a web page. */
+const val HOME_URL = "cosmos://home"
 
 /** A single browser tab. */
 class BrowserTab(
@@ -201,7 +202,7 @@ class BrowserController(context: Context) {
             }
         }
 
-        if (tab.url.isNotBlank() && tab.url != "about:blank") {
+        if (tab.url.isNotBlank() && tab.url != "about:blank" && tab.url != HOME_URL) {
             webView.loadUrl(tab.url)
         }
     }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Home
@@ -39,6 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -231,10 +233,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
             url = currentUrl,
             isLoading = isLoading,
             menuActions = menuActions,
-            onHome = {
-                activeTab?.webView?.loadUrl(HOME_URL)
-                isLoading = true
-            },
+            onHome = { viewModel.goHome() },
             onNavigate = { input ->
                 viewModel.navigate(input)
                 isLoading = true
@@ -247,6 +246,15 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
             onOpenTabs = { showTabs = true },
             onOpenChat = { viewModel.openChat() },
         )
+
+        // Thin page-load progress bar under the toolbar.
+        if (isLoading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = ChromeAccent,
+                trackColor = ChromeToolbarBg
+            )
+        }
 
         if (showFind) {
             FindBar(
@@ -281,6 +289,22 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
                             .alpha(if (isActive) 1f else 0f)
                     )
                 }
+            }
+
+            // The native Cosmos home screen replaces web content on home tabs.
+            if (activeTab?.url == HOME_URL) {
+                HomeScreen(
+                    onNavigate = { input ->
+                        viewModel.navigate(input)
+                        isLoading = true
+                    },
+                    onAskAi = { question ->
+                        viewModel.openChat()
+                        viewModel.sendMessage(question)
+                    },
+                    onOpenChat = { viewModel.openChat() },
+                    modifier = Modifier.zIndex(2f)
+                )
             }
         }
     }
@@ -461,6 +485,17 @@ private fun ChromeTopBar(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Secure-site indicator, hidden while editing the URL.
+                if (!isFocused && url.startsWith("https://")) {
+                    Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = "Secure connection",
+                        tint = ChromeHintColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+
                 BasicTextField(
                     value = field,
                     onValueChange = { field = it },
