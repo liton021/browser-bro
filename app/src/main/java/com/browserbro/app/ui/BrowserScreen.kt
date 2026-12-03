@@ -218,6 +218,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         onSettings = { viewModel.openSettings() },
     )
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize().background(ChromeToolbarBg)) {
         ChromeTopBar(
             tabCount = tabs.size,
@@ -274,6 +275,14 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
                     )
                 }
             }
+        }
+    }
+
+        if (showSettings) {
+            SettingsScreen(
+                onClose = { viewModel.closeSettings() },
+                onClearHistory = { viewModel.clearHistory() }
+            )
         }
     }
 
@@ -377,10 +386,6 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
             onApprove = { viewModel.approveAction(action) },
             onDeny = { viewModel.denyAction(action) }
         )
-    }
-
-    if (showSettings) {
-        SettingsDialog(viewModel = viewModel, onDismiss = { viewModel.closeSettings() })
     }
 }
 

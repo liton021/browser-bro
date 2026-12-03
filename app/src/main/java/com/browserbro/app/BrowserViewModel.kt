@@ -12,7 +12,7 @@ import com.browserbro.app.ai.AgentLoop
 import com.browserbro.app.ai.AiAction
 import com.browserbro.app.ai.AiEngine
 import com.browserbro.app.ai.ChatMessage
-import com.browserbro.app.ai.GeminiEngine
+import com.browserbro.app.ai.MultiProviderEngine
 import com.browserbro.app.ai.Role
 import com.browserbro.app.browser.BrowserController
 import com.browserbro.app.browser.DownloadItem
@@ -49,7 +49,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 
-    private val engine: AiEngine = GeminiEngine(http, Gson())
+    private val engine: AiEngine = MultiProviderEngine(http, Gson())
     val browser = BrowserController(app)
 
     private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
