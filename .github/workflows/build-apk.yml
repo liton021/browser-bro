@@ -72,24 +72,30 @@ jobs:
           name: "Browser Bro ${{ github.event.inputs.tag || 'v0.0.1' }}"
           files: apk/*.apk
           body: |
-            ## Browser Bro ${{ github.event.inputs.tag || 'v0.0.1' }}
+            ## Browser Bro
 
-            First public release of Browser Bro — an AI-first Android browser.
+            An AI-first Android browser: Chrome-dark UI, multi-provider AI, and an
+            assistant that can actually read and operate the page with native taps
+            and typing.
 
-            ### Included
-            - Chromium WebView browser engine with multi-tab support
-            - Address bar with search / URL detection
-            - History & bookmarks (on-device, Room)
-            - Incognito tabs, clear browsing data
-            - **AI assistant** with agent mode: the AI reads the page (compact snapshot, not raw DOM) and can navigate, click, type, scroll, and go back/forward
-            - **Permission gate**: every state-changing AI action requires explicit user approval
-            - Handoff for login / 2FA / payment steps
-            - Model-agnostic AI layer (default: Gemini, configurable in Settings)
-            - ABI split APKs (arm64-v8a + armeabi-v7a)
+            ### In this build
+            - Chrome-style dark toolbar, omnibox, tabs, history, bookmarks, find, downloads
+            - AI providers: Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Together or any
+              OpenAI-compatible endpoint. Each provider keeps several models.
+            - Models are fetched live from the provider API and picked from Settings
+            - Per-provider thinking level (Off / Low / Medium / High)
+            - Agent mode: compact page snapshot, trusted native tap/type, settle and verify
+            - Live step timeline, collapsible reasoning, Markdown answers, saved answers
+            - Permission gate with "Allow all" for the rest of a task
+            - Downloads go to Downloads/BrowserBro via Android's DownloadManager
 
             ### Install
-            Download the APK matching your device's architecture and install it.
-            Add your Gemini API key in **Settings** to enable the AI assistant.
+            Download the APK that matches your phone:
+            - `app-arm64-v8a-release.apk` for most modern phones
+            - `app-armeabi-v7a-release.apk` for older 32-bit devices
+
+            Open **Settings > AI providers**, add a provider, paste its API key, and
+            pick a model. The assistant button in the toolbar is ready after that.
 
             Built automatically by GitHub Actions.
           generate_release_notes: false

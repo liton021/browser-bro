@@ -20,6 +20,17 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    signingConfigs {
+        // Stable signing key so each CI build can be installed as an update over
+        // the previous one. This is a sideload key, not a Play Store key.
+        create("release") {
+            storeFile = rootProject.file("keystore/browserbro.jks")
+            storePassword = "browserbro"
+            keyAlias = "browserbro"
+            keyPassword = "browserbro"
+        }
+    }
+
     buildTypes {
         debug {
             // Default debug signing.
@@ -30,11 +41,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // For 0.0.1, sign the release with the debug keystore so the APK is
-            // installable without managing a keystore secret. Swap to a real
-            // keystore (storeFile/storePassword/keyAlias/keyPassword) before
-            // Play Store submission.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

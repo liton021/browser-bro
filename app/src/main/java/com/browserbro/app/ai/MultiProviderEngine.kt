@@ -383,10 +383,7 @@ class MultiProviderEngine(
             ?.asJsonObject
             ?: return AgentDecision("${provider.name}: no message in response.", calls = emptyList())
 
-        val text = message.get("content")
-            ?.takeIf { it.isJsonPrimitive }
-            ?.asString
-            ?.takeIf { it.isNotBlank() }
+        val text = contentOf(message)
 
         val thoughts = reasoningOf(message)
 
@@ -432,6 +429,22 @@ class MultiProviderEngine(
             thoughts = thoughts?.take(3000),
             calls = calls
         )
+    }
+
+    /** Providers may return content as a string or a list of text parts. */
+    private fun contentOf(message: JsonObject): String? {
+        val content = message.get("content") ?: return null
+        if (content.isJsonPrimitive) {
+            return runCatching { content.asString }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        if (content.isJsonArray) {
+            val joined = content.asJsonArray.mapNotNull { element ->
+                val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                obj.get("text")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+            }.joinToString(" ")
+            return joined.takeIf { it.isNotBlank() }
+        }
+        return null
     }
 
     /** Providers disagree on where they put reasoning; check the usual fields. */
