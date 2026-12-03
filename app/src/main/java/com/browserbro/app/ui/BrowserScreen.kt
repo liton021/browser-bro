@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Home
@@ -92,6 +93,10 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
     val desktopMode by viewModel.desktopMode.collectAsState()
     val downloads by viewModel.downloads.collectAsState()
     val pendingDownload by viewModel.pendingDownload.collectAsState()
+    val showChat by viewModel.showChat.collectAsState()
+    val chatMessages by viewModel.messages.collectAsState()
+    val agentRunning by viewModel.agent.running.collectAsState()
+    val activeAi by viewModel.activeAi.collectAsState()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -239,6 +244,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
             },
             onNewTab = { viewModel.newTab() },
             onOpenTabs = { showTabs = true },
+            onOpenChat = { viewModel.openChat() },
         )
 
         if (showFind) {
@@ -278,9 +284,26 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         }
     }
 
+        if (showChat) {
+            AiChatScreen(
+                messages = chatMessages,
+                running = agentRunning,
+                provider = activeAi,
+                onSend = { viewModel.sendMessage(it) },
+                onStop = { viewModel.stopAgent() },
+                onClose = { viewModel.closeChat() },
+                onClearChat = { viewModel.clearChat() },
+                onOpenSettings = { viewModel.openSettings() },
+                onModelChanged = { viewModel.refreshActiveAi() }
+            )
+        }
+
         if (showSettings) {
             SettingsScreen(
-                onClose = { viewModel.closeSettings() },
+                onClose = {
+                    viewModel.closeSettings()
+                    viewModel.refreshActiveAi()
+                },
                 onClearHistory = { viewModel.clearHistory() }
             )
         }
@@ -403,6 +426,7 @@ private fun ChromeTopBar(
     onStop: () -> Unit,
     onNewTab: () -> Unit,
     onOpenTabs: () -> Unit,
+    onOpenChat: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue(displayUrl(url))) }
@@ -495,6 +519,8 @@ private fun ChromeTopBar(
             }
 
             Spacer(modifier = Modifier.width(6.dp))
+
+            ChromeIconButton(Icons.Filled.AutoAwesome, "AI assistant", onOpenChat)
 
             ChromeIconButton(Icons.Filled.Add, "New tab", onNewTab)
 

@@ -27,6 +27,12 @@ class AgentLoop(
 
     private val scope = CoroutineScope(Dispatchers.Main + kotlinx.coroutines.SupervisorJob())
 
+    /** The currently running agent job, so Stop can actually cancel it. */
+    private var job: kotlinx.coroutines.Job? = null
+
+    /** Guards the "running" flag when an old cancelled job finishes late. */
+    private var generation = 0
+
     private val _pendingAction = MutableStateFlow<AiAction?>(null)
     val pendingAction: StateFlow<AiAction?> = _pendingAction.asStateFlow()
 
@@ -38,8 +44,19 @@ class AgentLoop(
 
     /** Stop any running loop. */
     fun stop() {
+        generation++
         _pendingAction.value = null
+        job?.cancel()
+        job = null
         _running.value = false
+    }
+
+    /** Clears the conversation. Ignored while the agent is working. */
+    fun reset() {
+        if (_running.value) return
+        conversation.clear()
+        approvalFlags.clear()
+        _pendingAction.value = null
     }
 
     /**
@@ -50,8 +67,10 @@ class AgentLoop(
         conversation.add(ChatMessage(Role.USER, userText))
         onMessage(ChatMessage(Role.USER, userText))
         _running.value = true
+        val myGeneration = ++generation
 
-        scope.launch {
+        job = scope.launch {
+            try {
             var step = 0
             while (step < 20) {
                 step++
@@ -89,7 +108,9 @@ class AgentLoop(
                     conversation.add(ChatMessage(Role.USER, "Action result (${action.summary}): ${result.output}"))
                 }
             }
-            _running.value = false
+            } finally {
+                if (myGeneration == generation) _running.value = false
+            }
         }
     }
 

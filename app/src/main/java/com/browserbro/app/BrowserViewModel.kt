@@ -58,6 +58,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _desktopMode = MutableStateFlow(browser.isDesktopMode)
     val desktopMode: StateFlow<Boolean> = _desktopMode.asStateFlow()
 
+    private val _activeAi = MutableStateFlow<com.browserbro.app.ai.AiProvider?>(null)
+    val activeAi: StateFlow<com.browserbro.app.ai.AiProvider?> = _activeAi.asStateFlow()
+
     private val _bookmarkedUrls = MutableStateFlow<Set<String>>(emptySet())
     val bookmarkedUrls: StateFlow<Set<String>> = _bookmarkedUrls.asStateFlow()
 
@@ -73,7 +76,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
 
-    private val _showChat = MutableStateFlow(true)
+    private val _showChat = MutableStateFlow(false)
     val showChat: StateFlow<Boolean> = _showChat.asStateFlow()
 
     private val _showSettings = MutableStateFlow(false)
@@ -88,6 +91,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         com.browserbro.app.ai.SharedPrefsHolder.init(app)
+        _activeAi.value = com.browserbro.app.ai.AiProviderStore.activeProvider()
         browser.onDownloadRequested = { request -> _pendingDownload.value = request }
         // Start with one blank tab.
         newTab()
@@ -153,6 +157,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         _showChat.value = !_showChat.value
     }
 
+    fun openChat() { _showChat.value = true }
+    fun closeChat() { _showChat.value = false }
+
+    /** Re-reads the active provider/model after Settings or the picker changes it. */
+    fun refreshActiveAi() {
+        _activeAi.value = com.browserbro.app.ai.AiProviderStore.activeProvider()
+    }
+
     fun openSettings() { _showSettings.value = true }
     fun closeSettings() { _showSettings.value = false }
 
@@ -169,6 +181,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sendMessage(text: String) {
         agent.run(text)
+    }
+
+    fun clearChat() {
+        _messages.value = emptyList()
+        agent.reset()
     }
 
     fun approveAction(action: AiAction) { agent.approve(action) }
