@@ -91,6 +91,18 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _onboardingComplete = MutableStateFlow(false)
     val onboardingComplete: StateFlow<Boolean> = _onboardingComplete.asStateFlow()
 
+    // --- AI-first shell state -------------------------------------------
+    /** Inline browser panel visibility (collapsed by default, per design). */
+    private val _showInlineBrowser = MutableStateFlow(false)
+    val showInlineBrowser: StateFlow<Boolean> = _showInlineBrowser.asStateFlow()
+
+    private val _inlineBrowserExpanded = MutableStateFlow(false)
+    val inlineBrowserExpanded: StateFlow<Boolean> = _inlineBrowserExpanded.asStateFlow()
+
+    /** Set when the user asks for the full browser UI. */
+    private val _showFullBrowser = MutableStateFlow(false)
+    val showFullBrowser: StateFlow<Boolean> = _showFullBrowser.asStateFlow()
+
     val userName: String get() = Prefs.get(onboardingPrefs, keyUserName, "")
 
     val agent: AgentLoop = AgentLoop(
@@ -197,6 +209,57 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openChat() { _showChat.value = true }
     fun closeChat() { _showChat.value = false }
+
+    // ---------- AI-first shell (inline browser) ----------
+
+    /** Opens the inline panel; the tab itself lives on in the background. */
+    fun showBrowserPanel(expand: Boolean = false) {
+        _showInlineBrowser.value = true
+        if (expand) _inlineBrowserExpanded.value = true
+    }
+
+    fun hideBrowserPanel() {
+        // Closing the panel only hides it: the tab keeps running so the AI can
+        // pick the page up again whenever it needs to.
+        _showInlineBrowser.value = false
+        _inlineBrowserExpanded.value = false
+    }
+
+    fun toggleBrowserPanelExpanded() {
+        if (!_showInlineBrowser.value) {
+            _showInlineBrowser.value = true
+            _inlineBrowserExpanded.value = true
+            return
+        }
+        _inlineBrowserExpanded.value = !_inlineBrowserExpanded.value
+    }
+
+    fun openFullBrowser() { _showFullBrowser.value = true }
+    fun closeFullBrowser() {
+        _showFullBrowser.value = false
+        _pendingBrowserUrl.value = null
+    }
+
+    /** Opens the full browser on a specific address (used by "Open in browser"). */
+    fun openFullBrowserAt(url: String) {
+        if (url.isNotBlank()) navigate(url)
+        _pendingBrowserUrl.value = url
+        _showFullBrowser.value = true
+    }
+
+    /**
+     * Picks up agent activity: while the AI works the inline browser appears so
+     * the user can watch it, and it stays collapsed once the answer is in.
+     */
+    fun onAgentActivityChanged(running: Boolean) {
+        if (running) {
+            _showInlineBrowser.value = true
+            _inlineBrowserExpanded.value = true
+        } else {
+            // Keep the panel (and its tab) around, just shrink it down.
+            _inlineBrowserExpanded.value = false
+        }
+    }
 
     /** Live step timeline of the running agent. */
     val agentSteps: kotlinx.coroutines.flow.StateFlow<List<com.browserbro.app.ai.AgentStep>>

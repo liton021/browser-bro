@@ -1,13 +1,18 @@
 package com.browserbro.app.ui
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,26 +43,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -75,9 +82,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -97,17 +107,20 @@ import com.browserbro.app.ai.Role
 import com.browserbro.app.ai.SavedAnswerStore
 import com.browserbro.app.ai.StepStatus
 import com.browserbro.app.ai.ThinkingLevel
-import androidx.compose.foundation.text.selection.SelectionContainer
 
-private val UserBubbleBg = Color(0xFF394B6B)
+private val UserBubbleBg = Color(0xFF2B3544)
 private val SparklePurple = Color(0xFFC58AF9)
 private val SuccessGreen = Color(0xFF81C995)
 private val FailRed = Color(0xFFF28B82)
-private val ThoughtBg = Color(0xFF232427)
+private val ThoughtBg = Color(0xFF1F2122)
+private val AvatarGradient = Brush.linearGradient(
+    listOf(Color(0xFF8AB4F8), Color(0xFFC58AF9))
+)
 
 /**
- * Full-screen AI assistant. Answers render as full-width Markdown (not bubbles),
- * reasoning is collapsible, and a live timeline shows every step the agent takes.
+ * Cosmos chat: the app's home. Answers are full-width Markdown, reasoning folds
+ * into one calm block, and the live agent timeline doubles as the window into
+ * whatever the browser is doing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +136,9 @@ internal fun AiChatScreen(
     onOpenSettings: () -> Unit,
     onModelChanged: () -> Unit,
     onThinkingChanged: (ThinkingLevel) -> Unit,
+    onOpenBrowser: () -> Unit,
+    onBrowseUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var input by remember { mutableStateOf("") }
     var showModelPicker by remember { mutableStateOf(false) }
@@ -137,8 +153,6 @@ internal fun AiChatScreen(
             it.role != Role.TOOL && it.role != Role.SYSTEM &&
                 !(it.role == Role.ASSISTANT && it.toolName != null)
         }
-        // One turn can produce a dozen reasoning fragments; keep them in a
-        // single collapsible block instead of flooding the chat.
         val merged = mutableListOf<ChatMessage>()
         filtered.forEach { message ->
             val last = merged.lastOrNull()
@@ -153,7 +167,6 @@ internal fun AiChatScreen(
     val canSend = input.isNotBlank() && !running
     val thinking = provider?.thinkingLevel ?: ThinkingLevel.MEDIUM
     val lastUserIndex = remember(visible) { visible.indexOfLast { it.role == Role.USER } }
-    val extraItems = if (steps.isNotEmpty()) 1 else if (running) 1 else 0
 
     fun submit() {
         val text = input.trim()
@@ -162,123 +175,125 @@ internal fun AiChatScreen(
         onSend(text)
     }
 
-    BackHandler { onClose() }
-
     LaunchedEffect(visible.size, steps.size, running) {
-        val count = visible.size + extraItems
+        val count = visible.size
         if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(ChromeToolbarBg)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ChatTopBar(
-                provider = provider,
-                showNewChat = visible.isNotEmpty(),
-                newChatEnabled = !running,
-                onBack = onClose,
-                onNewChat = {
-                    onClearChat()
-                    input = ""
-                },
-                onModelClick = { showModelPicker = true },
-                onSavedClick = { showSaved = true }
-            )
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(CosmosBg)
+            .imePadding()
+    ) {
+        ChatTopBar(
+            provider = provider,
+            showNewChat = visible.isNotEmpty(),
+            newChatEnabled = !running,
+            onBack = onClose,
+            onNewChat = {
+                onClearChat()
+                input = ""
+            },
+            onModelClick = { showModelPicker = true },
+            onSavedClick = { showSaved = true }
+        )
 
-            if (visible.isEmpty() && !running) {
-                WelcomePane(
-                    modifier = Modifier.weight(1f),
-                    provider = provider,
-                    onSuggestion = { prompt -> if (!running) onSend(prompt) },
-                    onOpenSettings = onOpenSettings
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    itemsIndexed(visible) { index, message ->
-                        Column {
-                            ChatMessageRow(
-                                message = message,
-                                onCopy = {
-                                    clipboard.setText(AnnotatedString(message.text))
-                                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                                },
-                                onSave = {
-                                    val title = message.text.lineSequence()
-                                        .firstOrNull { it.isNotBlank() }
-                                        ?.trim()
-                                        ?.trimStart('#', '*', '-', ' ')
-                                        ?.take(60)
-                                        .orEmpty()
-                                    SavedAnswerStore.save(message.text, title = title)
-                                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                            // The latest turn's timeline sits right under the
-                            // request, so the final answer still comes last.
-                            if (index == lastUserIndex && steps.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(14.dp))
-                                AgentActivityCard(steps = steps, running = running)
+        if (visible.isEmpty() && !running) {
+            ChatWelcomePane(
+                modifier = Modifier.weight(1f),
+                provider = provider,
+                onSuggestion = { prompt -> if (!running) onSend(prompt) },
+                onOpenSettings = onOpenSettings,
+                onOpenBrowser = onOpenBrowser
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                itemsIndexed(visible) { index, message ->
+                    Column {
+                        ChatMessageRow(
+                            message = message,
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(message.text))
+                                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                            },
+                            onSave = {
+                                val title = message.text.lineSequence()
+                                    .firstOrNull { it.isNotBlank() }
+                                    ?.trim()
+                                    ?.trimStart('#', '*', '-', ' ')
+                                    ?.take(60)
+                                    .orEmpty()
+                                SavedAnswerStore.save(message.text, title = title)
+                                Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
                             }
+                        )
+                        // The live timeline sits under the request it belongs
+                        // to, so the final answer still reads last.
+                        if (index == lastUserIndex && (steps.isNotEmpty() || running)) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            AgentTimeline(steps = steps, running = running, onOpenBrowser = onOpenBrowser)
                         }
-                    }
-                    if (running && steps.isEmpty()) {
-                        item { PreparingRow() }
                     }
                 }
             }
-
-            ThinkingBar(
-                level = thinking,
-                running = running,
-                onClick = { showThinkingPicker = true }
-            )
-
-            ChatInputBar(
-                input = input,
-                running = running,
-                canSend = canSend,
-                onInputChange = { input = it },
-                onSend = { submit() },
-                onStop = onStop
-            )
         }
 
-        if (showModelPicker) {
-            ModelPickerSheet(
-                onDismiss = { showModelPicker = false },
-                onModelSelected = onModelChanged,
-                onManageProviders = {
-                    showModelPicker = false
-                    onOpenSettings()
+        ChatComposer(
+            input = input,
+            running = running,
+            canSend = canSend,
+            thinking = thinking,
+            onInputChange = { input = it },
+            onSend = { submit() },
+            onStop = onStop,
+            onThinkingClick = { showThinkingPicker = true },
+            onBrowseClick = {
+                val text = input.trim()
+                if (text.isNotBlank()) {
+                    onBrowseUrl(text)
+                    input = ""
+                } else {
+                    onOpenBrowser()
                 }
-            )
-        }
+            }
+        )
+    }
 
-        if (showThinkingPicker) {
-            ThinkingLevelSheet(
-                current = thinking,
-                onPick = { level ->
-                    showThinkingPicker = false
-                    onThinkingChanged(level)
-                },
-                onDismiss = { showThinkingPicker = false }
-            )
-        }
+    if (showModelPicker) {
+        ModelSwitcherSheet(
+            onDismiss = { showModelPicker = false },
+            onModelSelected = onModelChanged,
+            onManageProviders = {
+                showModelPicker = false
+                onOpenSettings()
+            }
+        )
+    }
 
-        if (showSaved) {
-            SavedAnswersSheet(onDismiss = { showSaved = false })
-        }
+    if (showThinkingPicker) {
+        ThinkingSheet(
+            current = thinking,
+            onPick = { level ->
+                showThinkingPicker = false
+                onThinkingChanged(level)
+            },
+            onDismiss = { showThinkingPicker = false }
+        )
+    }
+
+    if (showSaved) {
+        SavedAnswersSheet(onDismiss = { showSaved = false })
     }
 }
 
 // ---------------------------------------------------------------------------
-// Header
+// Top bar
 // ---------------------------------------------------------------------------
 @Composable
 private fun ChatTopBar(
@@ -295,81 +310,27 @@ private fun ChatTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
-                .padding(start = 4.dp, end = 4.dp),
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Close chat",
-                    tint = ChromeIconColor
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(ChromeAccent, SparklePurple))),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color(0xFF202124),
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(9.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onModelClick)
-                    .padding(vertical = 3.dp)
-            ) {
-                Text(
-                    text = "Browser Bro AI",
-                    color = ChromeTextColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(if (provider == null) ChromeHintColor else ChromeAccent)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = provider?.let {
-                            "${it.name} · ${it.resolvedModel.substringAfterLast('/')}"
-                        } ?: "No provider · Choose model",
-                        color = if (provider == null) ChromeHintColor else ChromeAccent,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Choose model",
-                        tint = ChromeHintColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
+            CosmosMark(modifier = Modifier.size(24.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Cosmos",
+                color = CosmosText,
+                fontFamily = DmSansFamily,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.4).sp
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            ModelPill(provider = provider, onClick = onModelClick)
             IconButton(onClick = onSavedClick) {
                 Icon(
                     Icons.Filled.Bookmark,
                     contentDescription = "Saved answers",
-                    tint = ChromeIconColor,
-                    modifier = Modifier.size(20.dp)
+                    tint = CosmosMuted,
+                    modifier = Modifier.size(19.dp)
                 )
             }
             if (showNewChat) {
@@ -377,13 +338,63 @@ private fun ChatTopBar(
                     Icon(
                         Icons.Filled.Refresh,
                         contentDescription = "New chat",
-                        tint = if (newChatEnabled) ChromeIconColor else ChromeHintColor.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
+                        tint = if (newChatEnabled) CosmosMuted else CosmosHint.copy(alpha = 0.4f),
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.Filled.OpenInBrowser,
+                    contentDescription = "Open browser",
+                    tint = CosmosMuted,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
-        HorizontalDivider(color = ChromeDivider, thickness = 1.dp)
+        HorizontalDivider(color = CosmosLine.copy(alpha = 0.6f), thickness = 1.dp)
+    }
+}
+
+@Composable
+private fun ModelPill(provider: AiProvider?, onClick: () -> Unit) {
+    val noProvider = provider == null
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(30.dp))
+            .border(
+                1.dp,
+                if (noProvider) CosmosLine else CosmosAccent.copy(alpha = 0.35f),
+                RoundedCornerShape(30.dp)
+            )
+            .background(if (noProvider) CosmosTileBg else Color(0x1F8AB4F8))
+            .clickable(onClick = onClick)
+            .padding(start = 9.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(if (noProvider) CosmosHint else CosmosAccent)
+        )
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = provider?.let { it.resolvedModel.substringAfterLast('/') } ?: "Choose model",
+            color = if (noProvider) CosmosHint else Color(0xFFD5E6FF),
+            fontFamily = DmSansFamily,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 130.dp)
+        )
+        Icon(
+            Icons.Filled.KeyboardArrowDown,
+            contentDescription = "Switch model",
+            tint = if (noProvider) CosmosHint else Color(0xFFA7C8FF),
+            modifier = Modifier.size(15.dp)
+        )
     }
 }
 
@@ -406,36 +417,24 @@ private fun ChatMessageRow(
 
         Role.THOUGHT -> ThoughtBlock(message.text)
 
-        Role.ASSISTANT -> AssistantMessage(
-            text = message.text,
-            onCopy = onCopy,
-            onSave = onSave
-        )
+        Role.ASSISTANT -> AssistantMessage(text = message.text, onCopy = onCopy, onSave = onSave)
 
         else -> Unit
     }
 }
 
 @Composable
-private fun AssistantMessage(
-    text: String,
-    onCopy: () -> Unit,
-    onSave: () -> Unit,
-) {
+private fun AssistantMessage(text: String, onCopy: () -> Unit, onSave: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {
         AssistantAvatar()
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(11.dp))
         Column(modifier = Modifier.weight(1f)) {
             SelectionContainer {
-                MarkdownText(
-                    markdown = text,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp
-                )
+                MarkdownText(markdown = text, fontSize = 14.sp, lineHeight = 22.sp)
             }
             Spacer(modifier = Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -443,7 +442,7 @@ private fun AssistantMessage(
                     Icon(
                         Icons.Filled.ContentCopy,
                         contentDescription = "Copy answer",
-                        tint = ChromeHintColor,
+                        tint = CosmosHint,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -451,12 +450,31 @@ private fun AssistantMessage(
                     Icon(
                         Icons.Filled.BookmarkAdd,
                         contentDescription = "Save answer",
-                        tint = ChromeHintColor,
+                        tint = CosmosHint,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AssistantAvatar() {
+    Box(
+        modifier = Modifier
+            .padding(top = 2.dp)
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(AvatarGradient),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Filled.AutoAwesome,
+            contentDescription = null,
+            tint = Color(0xFF17213A),
+            modifier = Modifier.size(14.dp)
+        )
     }
 }
 
@@ -468,7 +486,7 @@ private fun ThoughtBlock(text: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(ThoughtBg)
-            .border(1.dp, ChromeDivider.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .border(1.dp, CosmosLine.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
             .clickable { expanded = !expanded }
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
@@ -481,25 +499,27 @@ private fun ThoughtBlock(text: String) {
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Thinking",
+                text = "Reasoning",
                 color = SparklePurple,
+                fontFamily = DmSansFamily,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 contentDescription = if (expanded) "Hide reasoning" else "Show reasoning",
-                tint = ChromeHintColor,
+                tint = CosmosHint,
                 modifier = Modifier.size(16.dp)
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = text,
-            color = ChromeHintColor,
+            color = CosmosHint,
+            fontFamily = DmSansFamily,
             fontSize = 12.sp,
-            lineHeight = 17.sp,
+            lineHeight = 18.sp,
             maxLines = if (expanded) 60 else 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -510,13 +530,13 @@ private fun ThoughtBlock(text: String) {
 private fun UserBubble(text: String) {
     Box(
         modifier = Modifier
-            .widthIn(max = 300.dp)
+            .widthIn(max = 310.dp)
             .clip(
                 RoundedCornerShape(
-                    topStart = 18.dp,
-                    topEnd = 18.dp,
-                    bottomEnd = 6.dp,
-                    bottomStart = 18.dp
+                    topStart = 16.dp,
+                    topEnd = 16.dp,
+                    bottomEnd = 5.dp,
+                    bottomStart = 16.dp
                 )
             )
             .background(UserBubbleBg)
@@ -524,149 +544,181 @@ private fun UserBubble(text: String) {
     ) {
         Text(
             text = text,
-            color = ChromeTextColor,
+            color = CosmosText,
+            fontFamily = DmSansFamily,
             fontSize = 14.sp,
             lineHeight = 20.sp
         )
     }
 }
 
-@Composable
-private fun AssistantAvatar() {
-    Box(
-        modifier = Modifier
-            .padding(top = 2.dp)
-            .size(26.dp)
-            .clip(CircleShape)
-            .background(ChromeAccent.copy(alpha = 0.16f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            Icons.Filled.AutoAwesome,
-            contentDescription = null,
-            tint = ChromeAccent,
-            modifier = Modifier.size(14.dp)
-        )
-    }
-}
-
-@Composable
-private fun PreparingRow() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AssistantAvatar()
-        Spacer(modifier = Modifier.width(8.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(ChromeMenuBg)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                color = ChromeAccent,
-                strokeWidth = 2.dp
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "Getting ready…", color = ChromeHintColor, fontSize = 12.sp)
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
-// Step timeline
+// Live agent timeline (the "AI is working" surface)
 // ---------------------------------------------------------------------------
 @Composable
-private fun AgentActivityCard(steps: List<AgentStep>, running: Boolean) {
-    var expanded by remember(running) { mutableStateOf(running) }
-    val doneCount = steps.count { it.status != StepStatus.RUNNING }
+private fun AgentTimeline(steps: List<AgentStep>, running: Boolean, onOpenBrowser: () -> Unit) {
+    var expanded by remember(running) { mutableStateOf(true) }
     val failedCount = steps.count { it.status == StepStatus.FAILED }
 
-    val transition = rememberInfiniteTransition(label = "agent")
+    val transition = rememberInfiniteTransition(label = "agentGlow")
     val pulse by transition.animateFloat(
-        initialValue = 0.35f,
+        initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
         label = "pulse"
     )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF26272A))
-            .border(1.dp, ChromeDivider, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(CosmosTileBg)
+            .border(
+                1.dp,
+                if (running) CosmosAccent.copy(alpha = 0.22f + 0.18f * pulse) else CosmosLine,
+                RoundedCornerShape(14.dp)
+            )
             .animateContentSize()
             .padding(12.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .clickable { expanded = !expanded },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (running) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(ChromeAccent.copy(alpha = pulse))
+            WorkingOrb(running = running, pulse = pulse, failed = failedCount > 0)
+            Spacer(modifier = Modifier.width(9.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = when {
+                        running -> steps.lastOrNull()?.label?.takeIf { it.isNotBlank() }
+                            ?: "Thinking"
+                        failedCount > 0 -> "Finished with $failedCount issue${if (failedCount == 1) "" else "s"}"
+                        else -> "Finished in ${steps.size} step${if (steps.size == 1) "" else "s"}"
+                    },
+                    color = CosmosText,
+                    fontFamily = DmSansFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            } else {
-                Icon(
-                    if (failedCount > 0) Icons.Filled.Warning else Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = if (failedCount > 0) FailRed else SuccessGreen,
-                    modifier = Modifier.size(15.dp)
-                )
+                if (running) {
+                    Text(
+                        text = steps.count { it.status != StepStatus.RUNNING }.let { done ->
+                            if (steps.isEmpty()) "Warming up" else "$done of ${steps.size} steps done"
+                        },
+                        color = CosmosHint,
+                        fontFamily = DmSansFamily,
+                        fontSize = 10.sp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = when {
-                    running -> "Working step by step"
-                    failedCount > 0 -> "Finished with $failedCount issue${if (failedCount == 1) "" else "s"}"
-                    else -> "Finished in ${steps.size} steps"
-                },
-                color = ChromeTextColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
-            )
             if (running) {
                 Text(
-                    text = "$doneCount/${steps.size}",
-                    color = ChromeHintColor,
-                    fontSize = 11.sp
+                    text = "Live",
+                    color = CosmosAccent,
+                    fontFamily = DmSansFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(CosmosAccent.copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
             Icon(
                 if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 contentDescription = if (expanded) "Hide steps" else "Show steps",
-                tint = ChromeHintColor,
-                modifier = Modifier.size(18.dp)
+                tint = CosmosHint,
+                modifier = Modifier.size(17.dp)
             )
         }
 
-        if (expanded) {
-            Spacer(modifier = Modifier.height(8.dp))
-            val shown = steps.takeLast(12)
-            val hidden = steps.size - shown.size
-            if (hidden > 0) {
-                Text(
-                    text = "+$hidden earlier step${if (hidden == 1) "" else "s"}",
-                    color = ChromeHintColor,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(modifier = Modifier.padding(top = 10.dp)) {
+                val shown = steps.takeLast(14)
+                val hidden = steps.size - shown.size
+                if (hidden > 0) {
+                    Text(
+                        text = "+$hidden earlier step${if (hidden == 1) "" else "s"}",
+                        color = CosmosHint,
+                        fontFamily = DmSansFamily,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+                shown.forEach { StepRow(it) }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF262E36))
+                        .clickable(onClick = onOpenBrowser)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.OpenInBrowser,
+                        contentDescription = null,
+                        tint = Color(0xFFC5D9FA),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (running) "Watch it work" else "Show the page",
+                        color = Color(0xFFC5D9FA),
+                        fontFamily = DmSansFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
-            shown.forEach { step ->
-                StepRow(step)
+        }
+    }
+}
+
+@Composable
+private fun WorkingOrb(running: Boolean, pulse: Float, failed: Boolean) {
+    Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = size.minDimension / 2f
+            if (running) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF8AB4F8).copy(alpha = 0.42f * (1f - pulse)),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = radius * (0.75f + pulse * 0.6f)
+                    ),
+                    radius = radius
+                )
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        listOf(Color(0xFF8AB4F8), Color(0xFFC58AF9), Color(0xFF8AB4F8))
+                    ),
+                    startAngle = pulse * 360f,
+                    sweepAngle = 270f,
+                    useCenter = false,
+                    topLeft = Offset(size.width * 0.2f, size.height * 0.2f),
+                    size = androidx.compose.ui.geometry.Size(size.width * 0.6f, size.height * 0.6f),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                )
+            } else {
+                drawCircle(
+                    color = if (failed) FailRed else SuccessGreen,
+                    radius = radius * 0.3f
+                )
             }
         }
     }
@@ -675,21 +727,17 @@ private fun AgentActivityCard(steps: List<AgentStep>, running: Boolean) {
 @Composable
 private fun StepRow(step: AgentStep) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
-            modifier = Modifier
-                .padding(top = 1.dp)
-                .size(16.dp),
+            modifier = Modifier.padding(top = 1.dp).size(16.dp),
             contentAlignment = Alignment.Center
         ) {
             when (step.status) {
                 StepStatus.RUNNING -> CircularProgressIndicator(
                     modifier = Modifier.size(12.dp),
-                    color = ChromeAccent,
+                    color = CosmosAccent,
                     strokeWidth = 2.dp
                 )
 
@@ -712,7 +760,8 @@ private fun StepRow(step: AgentStep) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = step.label,
-                color = ChromeTextColor,
+                color = CosmosText,
+                fontFamily = DmSansFamily,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 maxLines = 2,
@@ -721,7 +770,8 @@ private fun StepRow(step: AgentStep) {
             if (step.detail.isNotBlank()) {
                 Text(
                     text = step.detail,
-                    color = ChromeHintColor,
+                    color = CosmosHint,
+                    fontFamily = DmSansFamily,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     maxLines = 2,
@@ -743,32 +793,33 @@ private data class ChatSuggestion(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WelcomePane(
+private fun ChatWelcomePane(
     modifier: Modifier = Modifier,
     provider: AiProvider?,
     onSuggestion: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenBrowser: () -> Unit,
 ) {
     val suggestions = remember {
         listOf(
             ChatSuggestion(
-                "Summarize this page",
-                "Summarize the page I'm currently viewing.",
+                "Summarize a page",
+                "Open example.com and summarize what is on the page.",
                 Icons.Filled.Article
+            ),
+            ChatSuggestion(
+                "Search the web",
+                "Search the web for today's top technology news and summarize it.",
+                Icons.Filled.Search
             ),
             ChatSuggestion(
                 "Explain in Bengali",
-                "Explain the current page in Bengali.",
+                "Explain how quantum computers work, in Bengali.",
                 Icons.Filled.Translate
             ),
             ChatSuggestion(
-                "Find key information",
-                "Find the most important information on this page.",
-                Icons.Filled.Article
-            ),
-            ChatSuggestion(
                 "What can you do?",
-                "What can you do in this browser?",
+                "What can you do for me?",
                 Icons.Filled.AutoAwesome
             )
         )
@@ -778,39 +829,28 @@ private fun WelcomePane(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 16.dp),
+            .padding(horizontal = 22.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(ChromeAccent, SparklePurple))),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.AutoAwesome,
-                contentDescription = null,
-                tint = Color(0xFF1B1B1F),
-                modifier = Modifier.size(29.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "How can I help?",
-            color = ChromeTextColor,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Spacer(modifier = Modifier.height(12.dp))
+        CosmosPlanet(compact = true)
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "I can see the page, tap, type and browse with you.",
-            color = ChromeHintColor,
-            fontSize = 13.sp,
+            text = cosmosHeading("How can I ", "help?"),
+            fontFamily = NewsreaderFamily,
+            fontSize = 34.sp,
+            lineHeight = 36.sp,
+            letterSpacing = (-1.2).sp,
             textAlign = TextAlign.Center
+        )
+        Text(
+            text = "I can search, read pages and act in the browser for you.",
+            color = CosmosMuted,
+            fontFamily = DmSansFamily,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 7.dp)
         )
 
         if (provider == null) {
@@ -818,33 +858,33 @@ private fun WelcomePane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ChromeAccent.copy(alpha = 0.10f))
-                    .border(1.dp, ChromeAccent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CosmosAccent.copy(alpha = 0.08f))
+                    .border(1.dp, CosmosAccent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    tint = ChromeAccent,
-                    modifier = Modifier.size(16.dp)
+                    tint = CosmosAccent,
+                    modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "No AI provider yet",
-                    color = ChromeTextColor,
+                    text = "No AI provider connected",
+                    color = CosmosText,
+                    fontFamily = DmSansFamily,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = onOpenSettings) {
-                    Text("Add provider", color = ChromeAccent)
+                    Text("Connect", color = CosmosAccent, fontFamily = DmSansFamily)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
-
+        Spacer(modifier = Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             suggestions.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -859,7 +899,31 @@ private fun WelcomePane(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(9.dp))
+                .border(1.dp, CosmosLine, RoundedCornerShape(9.dp))
+                .clickable(onClick = onOpenBrowser)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.Language,
+                contentDescription = null,
+                tint = CosmosMuted,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Browse on my own",
+                color = CosmosMuted,
+                fontFamily = DmSansFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -871,30 +935,31 @@ private fun SuggestionCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(ChromeMenuBg)
-            .border(1.dp, ChromeDivider, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(13.dp))
+            .background(CosmosTileBg)
+            .border(1.dp, CosmosLine, RoundedCornerShape(13.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(26.dp)
                 .clip(CircleShape)
-                .background(ChromeAccent.copy(alpha = 0.14f)),
+                .background(CosmosAccent.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 suggestion.icon,
                 contentDescription = null,
-                tint = ChromeAccent,
-                modifier = Modifier.size(15.dp)
+                tint = Color(0xFFBED6FA),
+                modifier = Modifier.size(14.dp)
             )
         }
         Text(
             text = suggestion.title,
-            color = ChromeTextColor,
+            color = Color(0xFFCBD0CD),
+            fontFamily = DmSansFamily,
             fontSize = 12.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -903,143 +968,180 @@ private fun SuggestionCard(
 }
 
 // ---------------------------------------------------------------------------
-// Input
+// Composer
 // ---------------------------------------------------------------------------
 @Composable
-private fun ThinkingBar(level: ThinkingLevel, running: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(ChromeOmniboxBg)
-                .border(1.dp, ChromeDivider, RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick)
-                .padding(start = 9.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Filled.Psychology,
-                contentDescription = null,
-                tint = SparklePurple,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = "Thinking · ${level.label}",
-                color = ChromeTextColor,
-                fontSize = 11.sp
-            )
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = "Change thinking level",
-                tint = ChromeHintColor,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = if (running) "Agent is acting on the page" else "Step-by-step browsing",
-            color = ChromeHintColor,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun ChatInputBar(
+private fun ChatComposer(
     input: String,
     running: Boolean,
     canSend: Boolean,
+    thinking: ThinkingLevel,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onThinkingClick: () -> Unit,
+    onBrowseClick: () -> Unit,
 ) {
     Column {
-        HorizontalDivider(color = ChromeDivider, thickness = 1.dp)
-        Row(
+        HorizontalDivider(color = CosmosLine.copy(alpha = 0.6f), thickness = 1.dp)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ChromeToolbarBg)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.Bottom
+                .background(CosmosBg)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(ChromeOmniboxBg)
-                    .border(1.dp, ChromeDivider, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(
+                        1.dp,
+                        if (input.isNotBlank()) CosmosAccent.copy(alpha = 0.4f) else Color(0xFF3B4140),
+                        RoundedCornerShape(22.dp)
+                    )
+                    .background(CosmosTileBg)
+                    .padding(start = 16.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
                 BasicTextField(
                     value = input,
                     onValueChange = onInputChange,
-                    textStyle = TextStyle(color = ChromeTextColor, fontSize = 15.sp),
-                    cursorBrush = SolidColor(ChromeAccent),
-                    maxLines = 4,
+                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    textStyle = TextStyle(
+                        color = CosmosText,
+                        fontFamily = DmSansFamily,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp
+                    ),
+                    cursorBrush = SolidColor(CosmosAccent),
+                    maxLines = 5,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() }),
                     decorationBox = { inner ->
-                        if (input.isEmpty()) {
-                            Text(
-                                text = "Ask anything or tell me what to do…",
-                                color = ChromeHintColor,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Box {
+                            if (input.isEmpty()) {
+                                Text(
+                                    text = "Ask anything, or tell me to open a site…",
+                                    color = CosmosHint,
+                                    fontFamily = DmSansFamily,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            inner()
                         }
-                        inner()
                     }
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                running -> CosmosTileBg
+                                canSend -> CosmosAccent
+                                else -> Color(0xFF2A2D2E)
+                            }
+                        )
+                        .clickable(enabled = running || canSend) {
+                            if (running) onStop() else onSend()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (running) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+                        contentDescription = if (running) "Stop" else "Send",
+                        tint = when {
+                            running -> CosmosText
+                            canSend -> Color(0xFF12213A)
+                            else -> CosmosHint
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            running -> ChromeOmniboxBg
-                            canSend -> ChromeAccent
-                            else -> ChromeOmniboxBg
-                        }
-                    )
-                    .clickable(enabled = running || canSend) {
-                        if (running) onStop() else onSend()
-                    },
-                contentAlignment = Alignment.Center
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (running) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                    contentDescription = if (running) "Stop" else "Send",
-                    tint = when {
-                        running -> ChromeTextColor
-                        canSend -> ChromeToolbarBg
-                        else -> ChromeHintColor
-                    },
-                    modifier = Modifier.size(21.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.dp, CosmosLine, RoundedCornerShape(20.dp))
+                        .clickable(onClick = onThinkingClick)
+                        .padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Psychology,
+                        contentDescription = null,
+                        tint = SparklePurple,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = thinking.label,
+                        color = CosmosMuted,
+                        fontFamily = DmSansFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Thinking level",
+                        tint = CosmosHint,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(7.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.dp, CosmosLine, RoundedCornerShape(20.dp))
+                        .clickable(onClick = onBrowseClick)
+                        .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Language,
+                        contentDescription = null,
+                        tint = CosmosHint,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (input.isNotBlank()) "Open as page" else "Browser",
+                        color = CosmosMuted,
+                        fontFamily = DmSansFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (running) {
+                    Text(
+                        text = "Working…",
+                        color = CosmosAccent,
+                        fontFamily = DmSansFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Model picker
+// Model switcher
 // ---------------------------------------------------------------------------
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ModelPickerSheet(
+private fun ModelSwitcherSheet(
     onDismiss: () -> Unit,
     onModelSelected: () -> Unit,
     onManageProviders: () -> Unit,
@@ -1050,8 +1152,8 @@ private fun ModelPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = ChromeMenuBg,
-        contentColor = ChromeTextColor
+        containerColor = CosmosBg,
+        contentColor = CosmosText
     ) {
         Column(
             modifier = Modifier
@@ -1062,43 +1164,44 @@ private fun ModelPickerSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Choose model",
-                        color = ChromeTextColor,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium
+                        text = "Model",
+                        color = CosmosText,
+                        fontFamily = NewsreaderFamily,
+                        fontSize = 24.sp,
+                        letterSpacing = (-0.6).sp
                     )
                     Text(
                         text = "Switches the assistant immediately",
-                        color = ChromeHintColor,
+                        color = CosmosHint,
+                        fontFamily = DmSansFamily,
                         fontSize = 12.sp
                     )
                 }
                 TextButton(onClick = onManageProviders) {
-                    Text("Manage", color = ChromeAccent)
+                    Text("Manage", color = CosmosAccent, fontFamily = DmSansFamily)
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             if (providers.isEmpty()) {
                 Text(
                     text = "No providers yet. Add Gemini, OpenAI or any OpenAI-compatible key.",
-                    color = ChromeHintColor,
+                    color = CosmosHint,
+                    fontFamily = DmSansFamily,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
                 TextButton(onClick = onManageProviders) {
-                    Text("Add provider", color = ChromeAccent)
+                    Text("Add provider", color = CosmosAccent, fontFamily = DmSansFamily)
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 430.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(providers, key = { it.id }) { p ->
-                        ModelProviderBlock(
+                        ProviderModelBlock(
                             provider = p,
                             active = p.id == activeId,
                             onPick = { model ->
@@ -1116,20 +1219,16 @@ private fun ModelPickerSheet(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModelProviderBlock(
-    provider: AiProvider,
-    active: Boolean,
-    onPick: (String) -> Unit,
-) {
+private fun ProviderModelBlock(provider: AiProvider, active: Boolean, onPick: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (active) SheetRowActiveBg else SheetRowBg)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CosmosTileBg)
             .border(
                 1.dp,
-                if (active) ChromeAccent.copy(alpha = 0.4f) else Color.Transparent,
-                RoundedCornerShape(16.dp)
+                if (active) CosmosAccent.copy(alpha = 0.35f) else CosmosLine,
+                RoundedCornerShape(14.dp)
             )
             .padding(12.dp)
     ) {
@@ -1138,12 +1237,13 @@ private fun ModelProviderBlock(
                 modifier = Modifier
                     .size(26.dp)
                     .clip(CircleShape)
-                    .background(ChromeAccent.copy(alpha = 0.16f)),
+                    .background(CosmosAccent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = provider.name.take(1).uppercase().ifBlank { "?" },
-                    color = ChromeAccent,
+                    color = Color(0xFFA7C8FF),
+                    fontFamily = DmSansFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1152,7 +1252,8 @@ private fun ModelProviderBlock(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = provider.name,
-                    color = ChromeTextColor,
+                    color = CosmosText,
+                    fontFamily = DmSansFamily,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -1160,24 +1261,23 @@ private fun ModelProviderBlock(
                 )
                 Text(
                     text = provider.type.label,
-                    color = ChromeHintColor,
+                    color = CosmosHint,
+                    fontFamily = DmSansFamily,
                     fontSize = 11.sp
                 )
             }
             if (active) {
-                Box(
+                Text(
+                    text = "Active",
+                    color = CosmosAccent,
+                    fontFamily = DmSansFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
-                        .background(ChromeAccent.copy(alpha = 0.16f))
+                        .background(CosmosAccent.copy(alpha = 0.14f))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "Active",
-                        color = ChromeAccent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                )
             }
         }
 
@@ -1192,12 +1292,10 @@ private fun ModelProviderBlock(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
-                            .background(
-                                if (selected) ChromeAccent.copy(alpha = 0.16f) else ChromeOmniboxBg
-                            )
+                            .background(if (selected) Color(0xFF2A3B52) else Color(0xFF212323))
                             .border(
                                 1.dp,
-                                if (selected) ChromeAccent.copy(alpha = 0.55f) else Color.Transparent,
+                                if (selected) Color(0xFF7699CC) else Color(0xFF383E3E),
                                 RoundedCornerShape(9.dp)
                             )
                             .clickable { onPick(model) }
@@ -1205,17 +1303,18 @@ private fun ModelProviderBlock(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(ChromeAccent)
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = Color(0xFFA7C8FF),
+                                modifier = Modifier.size(12.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                         }
                         Text(
                             text = model,
-                            color = if (selected) ChromeAccent else ChromeHintColor,
+                            color = if (selected) Color(0xFFD5E6FF) else Color(0xFFC3CAC7),
+                            fontFamily = DmSansFamily,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1229,11 +1328,11 @@ private fun ModelProviderBlock(
 }
 
 // ---------------------------------------------------------------------------
-// Thinking level picker
+// Thinking level
 // ---------------------------------------------------------------------------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThinkingLevelSheet(
+private fun ThinkingSheet(
     current: ThinkingLevel,
     onPick: (ThinkingLevel) -> Unit,
     onDismiss: () -> Unit,
@@ -1241,8 +1340,8 @@ private fun ThinkingLevelSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = ChromeMenuBg,
-        contentColor = ChromeTextColor
+        containerColor = CosmosBg,
+        contentColor = CosmosText
     ) {
         Column(
             modifier = Modifier
@@ -1251,14 +1350,16 @@ private fun ThinkingLevelSheet(
                 .padding(bottom = 28.dp)
         ) {
             Text(
-                text = "Thinking level",
-                color = ChromeTextColor,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium
+                text = "Thinking",
+                color = CosmosText,
+                fontFamily = NewsreaderFamily,
+                fontSize = 24.sp,
+                letterSpacing = (-0.6).sp
             )
             Text(
                 text = "How deeply the model reasons before each action.",
-                color = ChromeHintColor,
+                color = CosmosHint,
+                fontFamily = DmSansFamily,
                 fontSize = 12.sp
             )
 
@@ -1269,44 +1370,50 @@ private fun ThinkingLevelSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) ChromeAccent.copy(alpha = 0.10f) else Color.Transparent)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) CosmosAccent.copy(alpha = 0.08f) else Color.Transparent)
                         .clickable { onPick(level) }
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
                             .background(
-                                if (selected) ChromeAccent.copy(alpha = 0.18f) else ChromeOmniboxBg
+                                if (selected) CosmosAccent.copy(alpha = 0.16f) else CosmosTileBg
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Filled.Psychology,
                             contentDescription = null,
-                            tint = if (selected) ChromeAccent else ChromeHintColor,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (selected) CosmosAccent else CosmosHint,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = level.label,
-                            color = ChromeTextColor,
+                            color = CosmosText,
+                            fontFamily = DmSansFamily,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
-                        Text(text = level.hint, color = ChromeHintColor, fontSize = 11.sp)
+                        Text(
+                            text = level.hint,
+                            color = CosmosHint,
+                            fontFamily = DmSansFamily,
+                            fontSize = 11.sp
+                        )
                     }
                     if (selected) {
                         Icon(
                             Icons.Filled.Check,
                             contentDescription = null,
-                            tint = ChromeAccent,
-                            modifier = Modifier.size(19.dp)
+                            tint = CosmosAccent,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -1315,8 +1422,9 @@ private fun ThinkingLevelSheet(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Works best with Gemini 2.5, OpenAI o-series, DeepSeek R1 and " +
-                    "OpenRouter reasoning models. Other models still get a depth hint.",
-                color = ChromeHintColor,
+                    "OpenRouter reasoning models.",
+                color = CosmosHint,
+                fontFamily = DmSansFamily,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
             )

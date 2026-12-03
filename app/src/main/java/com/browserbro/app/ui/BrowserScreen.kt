@@ -647,7 +647,7 @@ private fun openDownload(context: Context, item: DownloadItem) {
 // AI permission gate
 // ---------------------------------------------------------------------------
 @Composable
-private fun PermissionDialog(
+internal fun PermissionDialog(
     action: AiAction,
     onApprove: () -> Unit,
     onAllowAll: () -> Unit,

@@ -14,8 +14,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.browserbro.app.browser.BrowserController
 import com.browserbro.app.browser.BrowserTab
-import com.browserbro.app.ui.BrowserBroTheme
-import com.browserbro.app.ui.BrowserScreen
+import com.browserbro.app.ui.AiShellScreen
 import com.browserbro.app.ui.OnboardingScreen
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +25,8 @@ class MainActivity : ComponentActivity() {
                 val viewModel: BrowserViewModel = viewModel()
                 val onboardingComplete by viewModel.onboardingComplete.collectAsState()
                 if (onboardingComplete) {
-                    BrowserScreen(viewModel = viewModel)
+                    // AI-first: the app opens on the conversation.
+                    AiShellScreen(viewModel = viewModel)
                 } else {
                     OnboardingScreen(
                         onComplete = { name -> viewModel.completeOnboarding(name) }
