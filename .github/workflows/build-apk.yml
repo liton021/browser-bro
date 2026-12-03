@@ -21,10 +21,19 @@ jobs:
   build:
     name: Build release APK (ABI splits)
     runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Compute version
+        id: version
+        run: |
+          NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          echo "version_name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Building Cosmos $NAME (versionCode ${{ github.run_number }})"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -40,6 +49,8 @@ jobs:
 
       - name: Build release APK
         id: build
+        env:
+          VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: List produced APKs
@@ -68,11 +79,11 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || 'v0.0.1' }}
-          name: "Browser Bro ${{ github.event.inputs.tag || 'v0.0.1' }}"
+          tag_name: ${{ github.event.inputs.tag || format('v{0}', needs.build.outputs.version_name) }}
+          name: "Cosmos ${{ github.event.inputs.tag || format('v{0}', needs.build.outputs.version_name) }}"
           files: apk/*.apk
           body: |
-            ## Browser Bro
+            ## Cosmos
 
             An AI-first Android browser: Chrome-dark UI, multi-provider AI, and an
             assistant that can actually read and operate the page with native taps
