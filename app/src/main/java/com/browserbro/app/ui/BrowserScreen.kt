@@ -253,9 +253,7 @@ private fun ChromeTopBar(
                     keyboardActions = KeyboardActions(onGo = {
                         if (urlText.isNotBlank()) onNavigate(urlText.trim())
                     }),
-                    cursorBrush = androidx.compose.ui.graphics.Brush.single(ChromeAccent),
                     shape = RoundedCornerShape(0.dp),
-                    border = null,
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
@@ -482,7 +480,6 @@ private fun ChatPanel(
                             input = ""
                         }
                     }),
-                    cursorBrush = androidx.compose.ui.graphics.Brush.single(ChromeAccent),
                     shape = RoundedCornerShape(20.dp),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = ChromeAccent,
