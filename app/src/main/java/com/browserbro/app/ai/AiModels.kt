@@ -31,8 +31,8 @@ sealed class AiAction {
     /** True when the action mutates page state and needs user approval. */
     val requiresPermission: Boolean
         get() = this is Navigate || this is Click || this is Type ||
-            this is SelectOption || this is PressKey || this is Scroll ||
-            this is ScrollTo || this is GoBack || this is GoForward || this is Wait
+            this is SelectOption || this is PressKey ||
+            this is GoBack || this is GoForward
 
     /** Human-readable summary shown in the permission dialog and step list. */
     val summary: String

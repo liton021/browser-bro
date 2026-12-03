@@ -46,7 +46,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 
     private val engine: AiEngine = MultiProviderEngine(http, Gson())

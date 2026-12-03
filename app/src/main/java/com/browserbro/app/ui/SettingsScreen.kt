@@ -79,6 +79,7 @@ import com.browserbro.app.ai.AiProviderStore
 import com.browserbro.app.ai.AiProviderType
 import com.browserbro.app.ai.ModelFetcher
 import com.browserbro.app.ai.ThinkingLevel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DangerRed = Color(0xFFF28B82)
@@ -699,6 +700,15 @@ private fun ProviderEditorScreen(
         }
     }
 
+    LaunchedEffect(apiKey, type) {
+        // New provider: once a full-looking key is pasted, fetch its models
+        // automatically instead of making the user hunt for the button.
+        if (autoFetchDone || apiKey.trim().length < 20) return@LaunchedEffect
+        delay(900)
+        autoFetchDone = true
+        runFetch()
+    }
+
     fun addModels() {
         val parts = newModel.split(',', '\n')
             .map { it.trim() }
@@ -909,7 +919,7 @@ private fun ProviderEditorScreen(
                         available.take(40).forEach { candidate ->
                             SuggestionChip(candidate) {
                                 models = (models + candidate).distinct()
-                                if (activeModel.isBlank()) activeModel = candidate
+                                activeModel = candidate
                             }
                         }
                     }
