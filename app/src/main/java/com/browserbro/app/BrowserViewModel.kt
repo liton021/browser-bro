@@ -69,6 +69,16 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newTab(url: String = HOME_URL, incognito: Boolean = false) {
         val tab = browser.newTab(url, incognito)
+        _activeTabId.value = tab.id
+        refreshTabs()
+    }
+
+    /** Navigate the active tab; turns free text into a Google search. */
+    fun navigate(input: String) {
+        val tab = browser.active ?: return
+        val target = browser.normalizeUrl(input)
+        tab.url = target
+        tab.webView?.loadUrl(target)
         refreshTabs()
     }
 
@@ -83,6 +93,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeTab(tab: BrowserTab) {
         browser.closeTab(tab)
+        if (browser.tabList.isEmpty()) {
+            // Chrome never leaves you with zero tabs.
+            newTab()
+            return
+        }
         refreshTabs()
         _activeTabId.value = browser.active?.id
     }

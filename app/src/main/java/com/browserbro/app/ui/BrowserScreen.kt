@@ -1,16 +1,18 @@
 package com.browserbro.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,164 +20,162 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.browserbro.app.BrowserViewModel
 import com.browserbro.app.WebViewHost
 import com.browserbro.app.ai.AiAction
-import com.browserbro.app.ai.ChatMessage
-import com.browserbro.app.ai.Role
 import com.browserbro.app.browser.BrowserTab
-import androidx.compose.material3.Surface
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
+import com.browserbro.app.browser.HOME_URL
 
-// Chrome-style colors
-private val ChromeOmniboxBg = Color(0xFFE8EAED)
-private val ChromeToolbarBg = Color(0xFFFFFFFF)
-private val ChromeTabBg = Color(0xFFE8EAED)
-private val ChromeTabActiveBg = Color(0xFFD3E3FD)
-private val ChromeAccent = Color(0xFF1A73E8)
-private val ChromeIconColor = Color(0xFF5F6368)
-private val ChromeTextColor = Color(0xFF202124)
-private val ChromeDisabledColor = Color(0xFF9AA0A6)
+// Chrome dark palette, matched to the reference screenshot.
+private val ChromeToolbarBg = Color(0xFF202124)
+private val ChromeOmniboxBg = Color(0xFF303134)
+private val ChromeOmniboxFocusedBg = Color(0xFF3C4043)
+private val ChromeTextColor = Color(0xFFE8EAED)
+private val ChromeHintColor = Color(0xFF9AA0A6)
+private val ChromeIconColor = Color(0xFFE8EAED)
+private val ChromeAccent = Color(0xFF8AB4F8)
+private val SheetBg = Color(0xFF202124)
+private val SheetRowBg = Color(0xFF292A2D)
+private val SheetRowActiveBg = Color(0xFF3C4043)
+
+private const val OmniboxHint = "Search or type URL"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(viewModel: BrowserViewModel) {
     val tabs by viewModel.tabs.collectAsState()
     val activeTabId by viewModel.activeTabId.collectAsState()
-    val showChat by viewModel.showChat.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
-    val messages by viewModel.messages.collectAsState()
     val pendingAction by viewModel.agent.pendingAction.collectAsState()
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
-    var isLoading by remember { mutableStateOf(false) }
+    val currentId = activeTab?.id
 
-    Scaffold(
-        topBar = {
-            // Chrome-style top bar: tabs button | omnibox | menu
-            ChromeTopBar(
-                tabCount = tabs.size,
-                activeUrl = activeTab?.url ?: "",
-                isLoading = isLoading,
-                onUrlChange = { /* omnibox is editable via the field */ },
-                onNavigate = { url ->
-                    activeTab?.webView?.loadUrl(url)
-                    isLoading = true
-                },
-                onReload = {
-                    activeTab?.webView?.reload()
-                    isLoading = true
-                },
-                onStop = {
-                    activeTab?.webView?.stopLoading()
-                    isLoading = false
-                },
-                onOpenTabs = { /* could open tab switcher */ },
-                onOpenMenu = { viewModel.openSettings() },
-            )
-        },
-        bottomBar = {
-            // Chrome-style bottom navigation bar
-            ChromeBottomBar(
-                canGoBack = activeTab?.webView?.canGoBack() == true,
-                canGoForward = activeTab?.webView?.canGoForward() == true,
-                onBack = { activeTab?.webView?.goBack() },
-                onForward = { activeTab?.webView?.goForward() },
-                onNewTab = { viewModel.newTab() },
-                onOpenTabs = { /* tab switcher */ },
-                onToggleChat = { viewModel.toggleChat() },
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Tab strip (below top bar, above web content)
-                if (tabs.isNotEmpty()) {
-                    ChromeTabStrip(
-                        tabs = tabs,
-                        activeTabId = activeTabId,
-                        onSelectTab = { viewModel.selectTab(it) },
-                        onCloseTab = { viewModel.closeTab(it) },
-                        onNewTab = { viewModel.newTab() },
+    var isLoading by remember { mutableStateOf(false) }
+    var showTabs by remember { mutableStateOf(false) }
+
+    // System back navigates web history first.
+    BackHandler(enabled = activeTab?.webView?.canGoBack() == true) {
+        activeTab?.webView?.goBack()
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(ChromeToolbarBg)) {
+        ChromeTopBar(
+            tabCount = tabs.size,
+            url = activeTab?.url ?: "",
+            isLoading = isLoading,
+            onHome = {
+                activeTab?.webView?.loadUrl(HOME_URL)
+                isLoading = true
+            },
+            onNavigate = { input ->
+                viewModel.navigate(input)
+                isLoading = true
+            },
+            onStop = {
+                activeTab?.webView?.stopLoading()
+                isLoading = false
+            },
+            onNewTab = { viewModel.newTab() },
+            onOpenTabs = { showTabs = true },
+            onReload = {
+                activeTab?.webView?.reload()
+                isLoading = true
+            },
+            onSettings = { viewModel.openSettings() },
+        )
+
+        // Web content fills everything below the toolbar. Every tab keeps its
+        // own WebView alive; only the active one is visible/interactive.
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(ChromeToolbarBg)) {
+            tabs.forEach { tab ->
+                key(tab.id) {
+                    val isActive = tab.id == currentId
+                    WebViewHost(
+                        tab = tab,
+                        controller = viewModel.browser,
+                        onPageFinished = { finished, url, title ->
+                            viewModel.onPageFinished(finished, url, title)
+                            if (finished.id == viewModel.activeTabId.value) {
+                                isLoading = false
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(if (isActive) 1f else 0f)
+                            .alpha(if (isActive) 1f else 0f)
                     )
                 }
-
-                // Web content
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (activeTab != null) {
-                        WebViewHost(
-                            tab = activeTab,
-                            controller = viewModel.browser,
-                            onPageFinished = { tab, url, title ->
-                                viewModel.onPageFinished(tab, url, title)
-                                isLoading = false
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text("No tabs", modifier = Modifier.align(Alignment.Center))
-                    }
-                }
-            }
-
-            // AI chat overlay panel (Chrome-styled)
-            if (showChat) {
-                ChatPanel(
-                    messages = messages,
-                    onSend = { viewModel.sendMessage(it) },
-                    onStop = { viewModel.stopAgent() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp)
-                        .align(Alignment.BottomCenter)
-                )
             }
         }
     }
 
-    // Permission gate dialog
+    if (showTabs) {
+        TabsSheet(
+            tabs = tabs,
+            activeTabId = currentId,
+            onSelect = {
+                viewModel.selectTab(it)
+                showTabs = false
+            },
+            onClose = { viewModel.closeTab(it) },
+            onNewTab = {
+                viewModel.newTab()
+                showTabs = false
+            },
+            onDismiss = { showTabs = false }
+        )
+    }
+
     pendingAction?.let { action ->
         PermissionDialog(
             action = action,
@@ -184,353 +184,307 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         )
     }
 
-    // Settings dialog
     if (showSettings) {
         SettingsDialog(viewModel = viewModel, onDismiss = { viewModel.closeSettings() })
     }
 }
 
 // ---------------------------------------------------------------------------
-// Chrome-style Top Bar: tabs button | omnibox | menu
+// Top toolbar: home | omnibox pill | + | tab count | ⋮
 // ---------------------------------------------------------------------------
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChromeTopBar(
     tabCount: Int,
-    activeUrl: String,
+    url: String,
     isLoading: Boolean,
-    onUrlChange: (String) -> Unit,
+    onHome: () -> Unit,
     onNavigate: (String) -> Unit,
-    onReload: () -> Unit,
     onStop: () -> Unit,
+    onNewTab: () -> Unit,
     onOpenTabs: () -> Unit,
-    onOpenMenu: () -> Unit,
+    onReload: () -> Unit,
+    onSettings: () -> Unit,
 ) {
-    var urlText by remember(activeUrl) { mutableStateOf(activeUrl) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var field by remember { mutableStateOf(TextFieldValue(displayUrl(url))) }
+    var isFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ChromeToolbarBg),
-        color = ChromeToolbarBg
-    ) {
+    // Keep the omnibox in sync with page navigation while the user isn't editing.
+    LaunchedEffect(url, isFocused) {
+        if (!isFocused) field = TextFieldValue(displayUrl(url))
+    }
+
+    Surface(color = ChromeToolbarBg) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Tabs button (left)
-            IconButton(onClick = onOpenTabs) {
-                Icon(
-                    Icons.Filled.Tab,
-                    contentDescription = "Tabs (${tabCount})",
-                    tint = ChromeIconColor
-                )
-            }
+            ChromeIconButton(Icons.Outlined.Home, "Home", onHome)
 
-            // Omnibox (centered, Chrome-style rounded field)
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ChromeOmniboxBg)
-                    .padding(horizontal = 12.dp),
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (isFocused) ChromeOmniboxFocusedBg else ChromeOmniboxBg)
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = urlText,
-                    onValueChange = {
-                        urlText = it
-                        onUrlChange(it)
-                    },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Search Google or type a URL", color = ChromeDisabledColor) },
+                BasicTextField(
+                    value = field,
+                    onValueChange = { field = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { state ->
+                            if (state.isFocused && !isFocused) {
+                                isFocused = true
+                                // Select all on focus, like Chrome.
+                                field = field.copy(selection = TextRange(0, field.text.length))
+                            } else if (!state.isFocused) {
+                                isFocused = false
+                            }
+                        },
+                    textStyle = TextStyle(color = ChromeTextColor, fontSize = 16.sp),
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = ChromeTextColor, fontSize = 14.sp),
+                    cursorBrush = SolidColor(ChromeAccent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
-                        if (urlText.isNotBlank()) onNavigate(urlText.trim())
+                        val text = field.text.trim()
+                        if (text.isNotEmpty()) {
+                            onNavigate(text)
+                            focusManager.clearFocus()
+                        }
                     }),
-                    shape = RoundedCornerShape(0.dp),
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedTextColor = ChromeTextColor,
-                        unfocusedTextColor = ChromeTextColor
-                    )
+                    decorationBox = { inner ->
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (field.text.isEmpty()) {
+                                Text(
+                                    text = OmniboxHint,
+                                    color = ChromeHintColor,
+                                    fontSize = 16.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            inner()
+                        }
+                    }
                 )
-                // Reload / Stop icon
-                IconButton(
-                    onClick = { if (isLoading) onStop() else onReload() },
-                    modifier = Modifier.clip(CircleShape)
+
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onStop),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Stop,
+                            contentDescription = "Stop",
+                            tint = ChromeIconColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            ChromeIconButton(Icons.Filled.Add, "New tab", onNewTab)
+
+            // Tab count: rounded-square outline with the number inside.
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenTabs),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .border(1.5.dp, ChromeIconColor, RoundedCornerShape(7.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        if (isLoading) Icons.Filled.Stop else Icons.Filled.Refresh,
-                        contentDescription = if (isLoading) "Stop" else "Reload",
-                        tint = ChromeIconColor,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = if (tabCount > 99) "99+" else tabCount.toString(),
+                        color = ChromeTextColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
 
-            // Menu (right)
-            IconButton(onClick = onOpenMenu) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Menu", tint = ChromeIconColor)
+            Box {
+                ChromeIconButton(Icons.Filled.MoreVert, "More options") { menuOpen = true }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("New tab") },
+                        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onNewTab()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Reload") },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onReload()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onSettings()
+                        }
+                    )
+                }
             }
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Chrome-style Tab Strip
-// ---------------------------------------------------------------------------
 @Composable
-private fun ChromeTabStrip(
+private fun ChromeIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = ChromeIconColor,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tab switcher (Chrome-style bottom sheet)
+// ---------------------------------------------------------------------------
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TabsSheet(
     tabs: List<BrowserTab>,
     activeTabId: String?,
-    onSelectTab: (BrowserTab) -> Unit,
-    onCloseTab: (BrowserTab) -> Unit,
+    onSelect: (BrowserTab) -> Unit,
+    onClose: (BrowserTab) -> Unit,
     onNewTab: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ChromeToolbarBg)
-            .padding(horizontal = 4.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SheetBg,
+        contentColor = ChromeTextColor
     ) {
-        tabs.forEach { tab ->
-            val isActive = tab.id == activeTabId
-            ChromeTabChip(
-                title = tab.title.ifBlank { hostOf(tab.url) },
-                isActive = isActive,
-                onClick = { onSelectTab(tab) },
-                onClose = { onCloseTab(tab) }
-            )
-        }
-        // New tab button
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(ChromeOmniboxBg)
-                .clickable(onClick = onNewTab)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "New tab", tint = ChromeIconColor, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun ChromeTabChip(
-    title: String,
-    isActive: Boolean,
-    onClick: () -> Unit,
-    onClose: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isActive) ChromeTabActiveBg else ChromeTabBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title.take(18),
-            style = androidx.compose.ui.text.TextStyle(
-                color = ChromeTextColor,
-                fontSize = 12.sp
-            ),
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        IconButton(onClick = onClose, modifier = Modifier.size(16.dp)) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Close tab",
-                modifier = Modifier.size(12.dp),
-                tint = if (isActive) ChromeAccent else ChromeIconColor
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Chrome-style Bottom Navigation Bar
-// ---------------------------------------------------------------------------
-@Composable
-private fun ChromeBottomBar(
-    canGoBack: Boolean,
-    canGoForward: Boolean,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onNewTab: () -> Unit,
-    onOpenTabs: () -> Unit,
-    onToggleChat: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth(),
-        color = ChromeToolbarBg
-    ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
         ) {
-            // Left: back + forward
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onBack, enabled = canGoBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = if (canGoBack) ChromeAccent else ChromeDisabledColor)
-                }
-                IconButton(onClick = onForward, enabled = canGoForward) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", tint = if (canGoForward) ChromeAccent else ChromeDisabledColor)
-                }
-            }
-
-            // Center: new tab
-            IconButton(onClick = onNewTab) {
-                Icon(Icons.Filled.Add, contentDescription = "New tab", tint = ChromeAccent, modifier = Modifier.size(24.dp))
-            }
-
-            // Right: tabs + AI assistant
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onOpenTabs) {
-                    Icon(Icons.Filled.Tab, contentDescription = "Tabs", tint = ChromeIconColor)
-                }
-                IconButton(onClick = onToggleChat) {
-                    Icon(Icons.Filled.Tab, contentDescription = "AI Assistant", tint = ChromeAccent)
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Chat panel (Chrome-styled)
-// ---------------------------------------------------------------------------
-@Composable
-private fun ChatPanel(
-    messages: List<ChatMessage>,
-    onSend: (String) -> Unit,
-    onStop: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = ChromeToolbarBg
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "AI Assistant",
-                    style = androidx.compose.ui.text.TextStyle(color = ChromeTextColor, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                    text = "Tabs",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onStop) {
-                    Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = ChromeAccent, modifier = Modifier.size(18.dp))
+                TextButton(onClick = onNewTab) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = ChromeAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("New tab", color = ChromeAccent)
                 }
             }
 
-            val reversed = messages.reversed()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(reversed) { msg ->
-                    MessageBubble(msg)
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                var input by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Ask or command the browser…", color = ChromeDisabledColor) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        if (input.isNotBlank()) {
-                            onSend(input.trim())
-                            input = ""
+                items(tabs, key = { it.id }) { tab ->
+                    val isActive = tab.id == activeTabId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isActive) SheetRowActiveBg else SheetRowBg)
+                            .clickable { onSelect(tab) }
+                            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tab.title.ifBlank {
+                                    displayUrl(tab.url).ifBlank { "New tab" }
+                                },
+                                color = ChromeTextColor,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = displayUrl(tab.url),
+                                color = ChromeHintColor,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    }),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ChromeAccent,
-                        unfocusedBorderColor = ChromeIconColor,
-                        focusedTextColor = ChromeTextColor,
-                        unfocusedTextColor = ChromeTextColor
-                    )
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        if (input.isNotBlank()) {
-                            onSend(input.trim())
-                            input = ""
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onClose(tab) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Close tab",
+                                tint = ChromeIconColor,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                    },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ChromeAccent)
-                ) {
-                    Text("Send", color = Color.White)
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun MessageBubble(msg: ChatMessage) {
-    val isUser = msg.role == Role.USER
-    val isAction = msg.role == Role.ACTION
-    val bg = when {
-        isUser -> ChromeAccent
-        isAction -> Color(0xFFE8F0FE)
-        else -> ChromeOmniboxBg
-    }
-    val fg = when {
-        isUser -> Color.White
-        else -> ChromeTextColor
-    }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = bg),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = msg.text,
-            style = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 13.sp),
-            modifier = Modifier.padding(10.dp)
-        )
-    }
-}
-
+// ---------------------------------------------------------------------------
+// AI permission gate
+// ---------------------------------------------------------------------------
 @Composable
 private fun PermissionDialog(
     action: AiAction,
@@ -546,9 +500,10 @@ private fun PermissionDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = ChromeOmniboxBg)) {
                     Text(
-                        action.summary,
+                        text = action.summary,
                         modifier = Modifier.padding(12.dp),
-                        style = androidx.compose.ui.text.TextStyle(color = ChromeTextColor, fontSize = 14.sp)
+                        color = ChromeTextColor,
+                        fontSize = 14.sp
                     )
                 }
             }
@@ -562,14 +517,18 @@ private fun PermissionDialog(
     )
 }
 
-// Helper: extract host from URL for tab titles
-private fun hostOf(url: String): String {
-    if (url.isBlank()) return "New tab"
-    return try {
-        val u = java.net.URI(url)
-        u.host ?: url.take(24)
-    } catch (e: Exception) {
-        url.take(24)
+/**
+ * Chrome shows the bare domain in the omnibox: drop the scheme, "www." and
+ * the trailing slash (e.g. "https://www.google.com/" -> "google.com").
+ */
+private fun displayUrl(url: String): String {
+    if (url.isBlank()) return ""
+    var s = url.trim()
+    s = when {
+        s.startsWith("https://") -> s.removePrefix("https://")
+        s.startsWith("http://") -> s.removePrefix("http://")
+        else -> s
     }
+    if (s.startsWith("www.")) s = s.removePrefix("www.")
+    return s.trimEnd('/')
 }
-

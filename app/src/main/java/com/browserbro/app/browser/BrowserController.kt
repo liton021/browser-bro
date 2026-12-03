@@ -65,6 +65,8 @@ class BrowserController(context: Context) {
         onPageFinished: ((BrowserTab, String, String) -> Unit)? = null
     ) {
         tab.webView = webView
+        // Match the dark chrome so pages don't flash white while loading.
+        webView.setBackgroundColor(0xFF202124.toInt())
         val settings = webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -270,7 +272,7 @@ class BrowserController(context: Context) {
         }
     }
 
-    private fun normalizeUrl(input: String): String {
+    fun normalizeUrl(input: String): String {
         val s = input.trim()
         if (s.startsWith("http://") || s.startsWith("https://")) return s
         if (s.contains(".") && !s.contains(" ")) return "https://$s"
