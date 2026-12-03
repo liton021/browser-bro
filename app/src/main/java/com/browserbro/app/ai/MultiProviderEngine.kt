@@ -117,7 +117,18 @@ class MultiProviderEngine(
         }
 
         if (!pageState.isNullOrBlank()) {
-            contents.add(geminiText("user", "Current page state:\n$pageState"))
+            // Gemini prefers alternating turns, so fold the page state into the
+            // pending user turn (the user request or the tool result) instead of
+            // appending a second consecutive user message.
+            val last = contents.lastOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            val lastRole = last?.get("role")?.takeIf { it.isJsonPrimitive }?.asString
+            if (last != null && lastRole == "user") {
+                last.getAsJsonArray("parts")?.add(JsonObject().apply {
+                    addProperty("text", "Current page state:\n$pageState")
+                })
+            } else {
+                contents.add(geminiText("user", "Current page state:\n$pageState"))
+            }
         }
 
         val generation = JsonObject().apply {
@@ -528,7 +539,7 @@ class MultiProviderEngine(
                 .getOrDefault("")
         fun bool(key: String): Boolean =
             runCatching { a.get(key)?.takeIf { it.isJsonPrimitive }?.asBoolean }
-                .getOrDefault(false)
+                .getOrNull() ?: false
 
         return when (name) {
             "navigate" -> AiAction.Navigate(str("url"))

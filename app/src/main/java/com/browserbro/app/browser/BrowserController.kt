@@ -620,7 +620,7 @@ class BrowserController(context: Context) {
         delay(120)
     }
 
-    private fun pageSignature(webView: WebView): String? = decodeJsString(
+    private suspend fun pageSignature(webView: WebView): String? = decodeJsString(
         evaluateJs(
             webView,
             "location.href+'|'+(document.body?document.body.innerText.length:0)+'|'+" +
