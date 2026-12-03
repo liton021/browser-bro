@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** Default home page loaded in new tabs. */
@@ -230,19 +231,27 @@ class BrowserController(context: Context) {
     suspend fun getPageState(): ActionOutcome = withContext(Dispatchers.Main) {
         val webView = activeTab?.webView
             ?: return@withContext ActionOutcome(false, "No active tab.")
-        val info = fetchPageInfo(webView)
-            ?: return@withContext ActionOutcome(false, "Could not read the page.")
+        // JS can briefly return nothing while a navigation commits; retry
+        // instead of failing the whole task on a race.
+        var info = fetchPageInfo(webView)
+        var tries = 0
+        while (info == null && tries < 2) {
+            delay(600)
+            info = fetchPageInfo(webView)
+            tries++
+        }
+        val page = info ?: return@withContext ActionOutcome(false, "Could not read the page.")
 
-        val newRefs = if (info.url == shownUrl) {
-            info.elements.map { it.ref }.filterNot { it in shownRefs }.toSet()
+        val newRefs = if (page.url == shownUrl) {
+            page.elements.map { it.ref }.filterNot { it in shownRefs }.toSet()
         } else {
             emptySet()
         }
         shownRefs.clear()
-        shownRefs.addAll(info.elements.map { it.ref })
-        shownUrl = info.url
+        shownRefs.addAll(page.elements.map { it.ref })
+        shownUrl = page.url
 
-        ActionOutcome(true, formatPage(info, newRefs))
+        ActionOutcome(true, formatPage(page, newRefs))
     }
 
     /** Element list only (the get_snapshot tool). */
@@ -706,10 +715,12 @@ class BrowserController(context: Context) {
     }
 
     private suspend fun evaluateJs(webView: WebView, js: String): String? =
-        suspendCancellableCoroutine { cont ->
-            webView.post {
-                webView.evaluateJavascript(js) { result ->
-                    if (cont.isActive) cont.resume(result)
+        withTimeoutOrNull(10_000) {
+            suspendCancellableCoroutine { cont ->
+                webView.post {
+                    webView.evaluateJavascript(js) { result ->
+                        if (cont.isActive) cont.resume(result)
+                    }
                 }
             }
         }
@@ -781,16 +792,35 @@ class BrowserController(context: Context) {
                 if(lab&&lab.innerText) t=lab.innerText;
               }catch(e){}
             }
+            if(!t){
+              try{
+                var wrap=el.closest&&el.closest('label');
+                if(wrap&&wrap.innerText) t=wrap.innerText;
+              }catch(e){}
+            }
             if(!t) t=el.getAttribute('placeholder')||'';
             if(!t) t=el.getAttribute('title')||'';
             if(!t) t=el.getAttribute('alt')||'';
             if(!t) t=el.getAttribute('name')||'';
             var tag=(el.tagName||'').toLowerCase();
             if(!t&&(tag==='button'||tag==='a'||tag==='summary'||tag==='label')) t=el.innerText||'';
-            if(!t){
+            if(!String(t||'').trim()){
               try{ var img=el.querySelector&&el.querySelector('img[alt]'); if(img) t=img.getAttribute('alt')||''; }catch(e){}
             }
-            if(!t) t=el.innerText||'';
+            if(!String(t||'').trim()){
+              try{ var svgt=el.querySelector&&el.querySelector('svg title'); if(svgt) t=svgt.textContent||''; }catch(e){}
+            }
+            if(!String(t||'').trim()){
+              try{ t=el.textContent||''; }catch(e){}
+            }
+            if(!String(t||'').trim()&&tag==='a'){
+              // Icon-only links still need a usable label: use the URL path.
+              try{
+                var href=el.getAttribute('href')||'';
+                var seg=href.split(/[?#]/)[0].split('/').filter(Boolean).pop()||href;
+                t=decodeURIComponent(seg).replace(/[_-]+/g,' ');
+              }catch(e){}
+            }
             return String(t||'').replace(/\s+/g,' ').trim().slice(0,70);
           }
 
@@ -845,6 +875,7 @@ class BrowserController(context: Context) {
           function visible(el,r){
             if(!r||r.width<3||r.height<3) return false;
             try{
+              if(el.getAttribute&&el.getAttribute('aria-hidden')==='true') return false;
               var s=(el.ownerDocument.defaultView||window).getComputedStyle(el);
               if(s.display==='none'||s.visibility==='hidden'||parseFloat(s.opacity||'1')<0.05) return false;
             }catch(e){}
@@ -898,6 +929,9 @@ class BrowserController(context: Context) {
 
           walk(document,0);
           W.__bbRefCounter=counter;
+          // Show what the user can actually see first; DOM order otherwise
+          // floods the list with nav/footer links on big pages.
+          out.sort(function(a,b){ return (a.offscreen?1:0)-(b.offscreen?1:0); });
 
           var doc=document;
           var main=doc.querySelector('article')||doc.querySelector('main')||doc.body;
@@ -924,7 +958,7 @@ class BrowserController(context: Context) {
           var el=(window.__bbRefs||{})["$safeRef"];
           if(!el||!el.isConnected) el=document.querySelector('[data-bbref="$safeRef"]');
           if(!el) return {ok:false, reason:'not found'};
-          try{ ${if (scroll) "el.scrollIntoView({block:'center',inline:'center'});" else ""} }catch(e){}
+          try{ ${if (scroll) "el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});" else ""} }catch(e){}
           try{ el.focus({preventScroll:true}); }catch(e){ try{ el.focus(); }catch(e2){} }
           ${if (selectAll) "try{ if(el.tagName==='INPUT'||el.tagName==='TEXTAREA'){ if(el.setSelectionRange) el.setSelectionRange(0,(el.value||'').length); } else if(el.isContentEditable){ var rg=document.createRange(); rg.selectNodeContents(el); var sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(rg); } }catch(e){}" else ""}
           var r=el.getBoundingClientRect();

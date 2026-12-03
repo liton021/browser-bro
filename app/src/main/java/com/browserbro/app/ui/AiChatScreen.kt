@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -138,6 +140,8 @@ internal fun AiChatScreen(
     }
     val canSend = input.isNotBlank() && !running
     val thinking = provider?.thinkingLevel ?: ThinkingLevel.MEDIUM
+    val lastUserIndex = remember(visible) { visible.indexOfLast { it.role == Role.USER } }
+    val extraItems = if (steps.isNotEmpty()) 1 else if (running) 1 else 0
 
     fun submit() {
         val text = input.trim()
@@ -149,7 +153,7 @@ internal fun AiChatScreen(
     BackHandler { onClose() }
 
     LaunchedEffect(visible.size, steps.size, running) {
-        val count = visible.size + if (steps.isNotEmpty()) 1 else 0
+        val count = visible.size + extraItems
         if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
@@ -184,21 +188,32 @@ internal fun AiChatScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(visible) { message ->
-                        ChatMessageRow(
-                            message = message,
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(message.text))
-                                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                            },
-                            onSave = {
-                                SavedAnswerStore.save(message.text)
-                                Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+                    itemsIndexed(visible) { index, message ->
+                        Column {
+                            ChatMessageRow(
+                                message = message,
+                                onCopy = {
+                                    clipboard.setText(AnnotatedString(message.text))
+                                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                },
+                                onSave = {
+                                    val title = message.text.lineSequence()
+                                        .firstOrNull { it.isNotBlank() }
+                                        ?.trim()
+                                        ?.trimStart('#', '*', '-', ' ')
+                                        ?.take(60)
+                                        .orEmpty()
+                                    SavedAnswerStore.save(message.text, title = title)
+                                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            // The latest turn's timeline sits right under the
+                            // request, so the final answer still comes last.
+                            if (index == lastUserIndex && steps.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                AgentActivityCard(steps = steps, running = running)
                             }
-                        )
-                    }
-                    if (steps.isNotEmpty()) {
-                        item { AgentActivityCard(steps = steps, running = running) }
+                        }
                     }
                     if (running && steps.isEmpty()) {
                         item { PreparingRow() }
@@ -557,6 +572,7 @@ private fun PreparingRow() {
 private fun AgentActivityCard(steps: List<AgentStep>, running: Boolean) {
     var expanded by remember(running) { mutableStateOf(running) }
     val doneCount = steps.count { it.status != StepStatus.RUNNING }
+    val failedCount = steps.count { it.status == StepStatus.FAILED }
 
     val transition = rememberInfiniteTransition(label = "agent")
     val pulse by transition.animateFloat(
@@ -591,15 +607,19 @@ private fun AgentActivityCard(steps: List<AgentStep>, running: Boolean) {
                 )
             } else {
                 Icon(
-                    Icons.Filled.CheckCircle,
+                    if (failedCount > 0) Icons.Filled.Warning else Icons.Filled.CheckCircle,
                     contentDescription = null,
-                    tint = SuccessGreen,
+                    tint = if (failedCount > 0) FailRed else SuccessGreen,
                     modifier = Modifier.size(15.dp)
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (running) "Working step by step" else "Finished in ${steps.size} steps",
+                text = when {
+                    running -> "Working step by step"
+                    failedCount > 0 -> "Finished with $failedCount issue${if (failedCount == 1) "" else "s"}"
+                    else -> "Finished in ${steps.size} steps"
+                },
                 color = ChromeTextColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -623,7 +643,17 @@ private fun AgentActivityCard(steps: List<AgentStep>, running: Boolean) {
 
         if (expanded) {
             Spacer(modifier = Modifier.height(8.dp))
-            steps.takeLast(8).forEach { step ->
+            val shown = steps.takeLast(12)
+            val hidden = steps.size - shown.size
+            if (hidden > 0) {
+                Text(
+                    text = "+$hidden earlier step${if (hidden == 1) "" else "s"}",
+                    color = ChromeHintColor,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            shown.forEach { step ->
                 StepRow(step)
             }
         }

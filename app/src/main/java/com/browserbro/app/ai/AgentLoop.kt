@@ -2,6 +2,7 @@ package com.browserbro.app.ai
 
 import com.browserbro.app.browser.ActionOutcome
 import com.browserbro.app.browser.BrowserController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -196,6 +197,20 @@ class AgentLoop(
                         "I stopped after 12 steps. Tell me how you'd like to continue."
                     )
                     onMessage(msg)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // Never leave the user with a frozen "running" state and no reason.
+                if (myGeneration == generation) {
+                    val message = failure.message?.take(240) ?: failure.javaClass.simpleName
+                    onMessage(
+                        ChatMessage(
+                            Role.ASSISTANT,
+                            "I hit an error while working: $message\n\n" +
+                                "Try again, or switch to another model in Settings."
+                        )
+                    )
                 }
             } finally {
                 if (myGeneration == generation) {

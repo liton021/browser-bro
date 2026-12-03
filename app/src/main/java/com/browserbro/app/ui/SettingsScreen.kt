@@ -778,13 +778,19 @@ private fun ProviderEditorScreen(
                             selected = candidate == type
                         ) {
                             if (candidate != type) {
+                                val previous = type
                                 type = candidate
-                                if (initial == null) {
-                                    name = candidate.label
+                                if (initial == null) name = candidate.label
+                                // Keep a custom URL the user typed, but swap a
+                                // preset URL that belonged to the old type.
+                                if (baseUrl.isBlank() || baseUrl == previous.defaultBaseUrl) {
                                     baseUrl = candidate.defaultBaseUrl
+                                }
+                                if (models == previous.defaultModels) {
                                     models = candidate.defaultModels
                                     activeModel = candidate.defaultModels.firstOrNull().orEmpty()
                                 }
+                                autoFetchDone = false
                             }
                         }
                     }

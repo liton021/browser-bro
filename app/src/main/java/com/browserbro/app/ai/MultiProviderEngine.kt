@@ -229,7 +229,9 @@ class MultiProviderEngine(
             calls.add(
                 ToolCall(
                     id = "g_${System.nanoTime()}_${index++}",
-                    name = name,
+                    // Echoing a tool name we never declared makes Gemini reject
+                    // the follow-up turn, so report the snapshot fallback.
+                    name = if (isKnownTool(name)) name else "get_snapshot",
                     argsJson = argsJson,
                     action = action
                 )
@@ -400,7 +402,7 @@ class MultiProviderEngine(
                     ToolCall(
                         id = call.get("id")?.takeIf { it.isJsonPrimitive }?.asString
                             ?: "call_${System.nanoTime()}",
-                        name = name,
+                        name = if (isKnownTool(name)) name else "get_snapshot",
                         argsJson = args.toString(),
                         action = actionFromToolCall(name, args)
                     )
@@ -541,6 +543,8 @@ class MultiProviderEngine(
             })
         }
     }
+
+    private fun isKnownTool(name: String): Boolean = toolSpecs.any { it.name == name }
 
     private fun actionFromToolCall(name: String, args: JsonObject?): AiAction {
         val a = args ?: JsonObject()
