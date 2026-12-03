@@ -140,22 +140,25 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         // Capture a thumbnail whenever the AI finishes a page, so the chat can
         // show a real card for what it looked at.
         browser.onPageLoaded = { tab ->
-            val wv = tab.webView ?: return@onPageLoaded
-            if (tab.url.isBlank() || tab.url == HOME_URL) return@onPageLoaded
-            viewModelScope.launch(Dispatchers.Main) {
-                val shot = runCatching {
-                    val bmp = Bitmap.createBitmap(
-                        wv.width.coerceAtLeast(1),
-                        wv.height.coerceAtLeast(1),
-                        Bitmap.Config.RGB_565
-                    )
-                    val canvas = android.graphics.Canvas(bmp)
-                    wv.draw(canvas)
-                    bmp
-                }.getOrNull() ?: return@launch
-                snapshotStore.add(PageSnapshot.capture(shot, tab.url, tab.title))
-                shot.recycle()
-                _snapshots.value = snapshotStore.all()
+            val wv = tab.webView
+            if (wv != null && tab.url.isNotBlank() && tab.url != HOME_URL) {
+                viewModelScope.launch(Dispatchers.Main) {
+                    val shot = runCatching {
+                        val bmp = Bitmap.createBitmap(
+                            wv.width.coerceAtLeast(1),
+                            wv.height.coerceAtLeast(1),
+                            Bitmap.Config.RGB_565
+                        )
+                        val canvas = android.graphics.Canvas(bmp)
+                        wv.draw(canvas)
+                        bmp
+                    }.getOrNull()
+                    if (shot != null) {
+                        snapshotStore.add(PageSnapshot.capture(shot, tab.url, tab.title))
+                        shot.recycle()
+                        _snapshots.value = snapshotStore.all()
+                    }
+                }
             }
         }
         // Start with one blank tab.
