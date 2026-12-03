@@ -264,7 +264,7 @@ class BrowserController(context: Context) {
         val result = decodeJsString(
             evaluateJs(
                 webView,
-                "(function(){var b=document.body;return b?String(b.innerText||b.textContent||'').trim().slice(0,6000):'';})()"
+                "(function(){var b=document.body;return b?String(b.innerText||b.textContent||'').trim().slice(0,12000):'';})()"
             )
         )
         if (result.isNullOrBlank()) {
@@ -289,9 +289,10 @@ class BrowserController(context: Context) {
             .append(", page=").append(info.scrollHeight).append(", viewport=")
             .append(info.innerWidth).append('x').append(info.innerHeight).append(")\n")
         sb.append("Interactive elements (").append(info.elements.size).append("):\n")
+        var shownElements = 0
         var elementsTruncated = false
         info.elements.forEach { e ->
-            if (sb.length > 6200) {
+            if (shownElements >= 70 || sb.length > 6800) {
                 elementsTruncated = true
                 return@forEach
             }
@@ -301,17 +302,21 @@ class BrowserController(context: Context) {
             if (e.value.isNotBlank()) sb.append(" value=\"").append(e.value.take(60)).append('"')
             if (e.extra.isNotBlank()) sb.append(" (").append(e.extra.take(50)).append(')')
             if (e.disabled) sb.append(" [disabled]")
-            if (e.offscreen) sb.append(" [below fold]")
+            if (e.offscreen) sb.append(" [offscreen]")
             sb.append('\n')
+            shownElements++
         }
         if (elementsTruncated) {
-            sb.append("(more elements below — scroll or re-read the page)\n")
+            sb.append("(showing the $shownElements most relevant of ")
+                .append(info.elements.size)
+                .append(" — scroll, or re-read the page for the rest)\n")
         }
         if (info.moreCount > 0) {
-            sb.append("(").append(info.moreCount).append(" more elements not shown)\n")
+            sb.append('(').append(info.moreCount)
+                .append(" more elements not captured — scroll or re-read)\n")
         }
         if (info.text.isNotBlank()) {
-            val room = (9000 - sb.length).coerceAtLeast(600)
+            val room = (12000 - sb.length).coerceAtLeast(2500)
             sb.append("\nPage text:\n").append(info.text.take(room))
         }
         return sb.toString()
@@ -746,7 +751,7 @@ class BrowserController(context: Context) {
           var counter = W.__bbRefCounter || 0;
           var out = [];
           var more = 0;
-          var LIMIT = 120;
+          var LIMIT = 90;
 
           function roleOf(el){
             var tag=(el.tagName||'').toLowerCase();
@@ -936,7 +941,7 @@ class BrowserController(context: Context) {
           var doc=document;
           var main=doc.querySelector('article')||doc.querySelector('main')||doc.body;
           var text=main?(main.innerText||main.textContent||''):'';
-          text=String(text).replace(/\n{2,}/g,'\n').replace(/[ \t]{2,}/g,' ').trim().slice(0,1800);
+          text=String(text).replace(/\n{2,}/g,'\n').replace(/[ \t]{2,}/g,' ').trim().slice(0,3000);
 
           return {
             url:String(location.href||''),
