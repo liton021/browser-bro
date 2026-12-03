@@ -48,9 +48,11 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon --stacktrace > /tmp/build.log 2>&1 || true
           {
             echo "=== Build errors ==="
-            grep -nE "^e: |error:|FAILED|What went wrong|Caused by" /tmp/build.log || echo "no explicit errors found"
-            echo "=== Last 60 lines ==="
-            tail -60 /tmp/build.log
+            grep -nE "^e: |error:|FAILED|What went wrong|Caused by|Execution failed|A problem occurred" /tmp/build.log || echo "no explicit errors found"
+            echo "=== Context around 'What went wrong' ==="
+            grep -n -A 25 "What went wrong" /tmp/build.log || true
+            echo "=== Last 40 lines ==="
+            tail -40 /tmp/build.log
           } > build-error.txt
           git config user.name "arena-agent"
           git config user.email "297053741+arena-agent@users.noreply.github.com"
