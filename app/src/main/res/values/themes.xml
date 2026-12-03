@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.BrowserBro" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#202124</item>
+        <item name="android:statusBarColor">#202124</item>
+        <item name="android:navigationBarColor">#202124</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

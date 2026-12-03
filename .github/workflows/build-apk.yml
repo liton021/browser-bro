@@ -1,0 +1,101 @@
+name: Build & Release APK
+
+# Builds the release APK (ABI splits) and publishes it to a GitHub Release.
+# Triggered manually (workflow_dispatch) with a tag, or on push to the branch.
+on:
+  push:
+    branches:
+      - "arena/**"
+      - main
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.0.1)"
+        required: false
+        default: "v0.0.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build release APK (ABI splits)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        id: build
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: List produced APKs
+        run: find app/build/outputs/apk -name "*.apk" -print
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-release
+          path: apk/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || 'v0.0.1' }}
+          name: "Browser Bro ${{ github.event.inputs.tag || 'v0.0.1' }}"
+          files: apk/*.apk
+          body: |
+            ## Browser Bro
+
+            An AI-first Android browser: Chrome-dark UI, multi-provider AI, and an
+            assistant that can actually read and operate the page with native taps
+            and typing.
+
+            ### In this build
+            - Chrome-style dark toolbar, omnibox, tabs, history, bookmarks, find, downloads
+            - AI providers: Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Together or any
+              OpenAI-compatible endpoint. Each provider keeps several models.
+            - Models are fetched live from the provider API and picked from Settings
+            - Per-provider thinking level (Off / Low / Medium / High)
+            - Agent mode: compact page snapshot, trusted native tap/type, settle and verify
+            - Live step timeline, collapsible reasoning, Markdown answers, saved answers
+            - Permission gate with "Allow all" for the rest of a task
+            - Downloads go to Downloads/BrowserBro via Android's DownloadManager
+
+            ### Install
+            Download the APK that matches your phone:
+            - `app-arm64-v8a-release.apk` for most modern phones
+            - `app-armeabi-v7a-release.apk` for older 32-bit devices
+
+            Open **Settings > AI providers**, add a provider, paste its API key, and
+            pick a model. The assistant button in the toolbar is ready after that.
+
+            Built automatically by GitHub Actions.
+          generate_release_notes: false

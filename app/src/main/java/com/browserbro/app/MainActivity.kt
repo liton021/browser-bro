@@ -1,0 +1,55 @@
+package com.browserbro.app
+
+import android.os.Bundle
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.browserbro.app.browser.BrowserController
+import com.browserbro.app.browser.BrowserTab
+import com.browserbro.app.ui.BrowserScreen
+import com.browserbro.app.ui.BrowserBroTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            BrowserBroTheme(darkTheme = true) {
+                val viewModel: BrowserViewModel = viewModel()
+                BrowserScreen(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+/**
+ * Renders the WebView for a given tab. The controller configures and wires
+ * the WebView to the tab, including the page-finished callback.
+ */
+@Composable
+fun WebViewHost(
+    tab: BrowserTab,
+    controller: BrowserController,
+    onPageFinished: (BrowserTab, String, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { context ->
+                WebView(context)
+            },
+            modifier = Modifier.fillMaxSize(),
+            update = { webView ->
+                if (tab.webView != webView) {
+                    controller.attachWebView(tab, webView, onPageFinished)
+                }
+            }
+        )
+    }
+}
