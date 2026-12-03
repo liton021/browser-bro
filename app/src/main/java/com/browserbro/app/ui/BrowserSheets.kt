@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -34,6 +35,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,12 +52,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.browserbro.app.browser.BrowserTab
+import com.browserbro.app.browser.DownloadItem
+import com.browserbro.app.browser.DownloadRequest
+import com.browserbro.app.browser.DownloadState
 import com.browserbro.app.data.BookmarkEntity
 import com.browserbro.app.data.HistoryEntity
 
@@ -368,6 +374,175 @@ internal fun BookmarksSheet(
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Downloads
+// ---------------------------------------------------------------------------
+@Composable
+internal fun DownloadsSheet(
+    items: List<DownloadItem>,
+    onOpen: (DownloadItem) -> Unit,
+    onDelete: (DownloadItem) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ChromeSheet(onDismiss = onDismiss) {
+        SheetHeader("Downloads") {}
+
+        if (items.isEmpty()) {
+            EmptySheetText("No downloads yet")
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(items, key = { it.id }) { item ->
+                    DownloadRow(item, onOpen, onDelete)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadRow(
+    item: DownloadItem,
+    onOpen: (DownloadItem) -> Unit,
+    onDelete: (DownloadItem) -> Unit,
+) {
+    val active = item.state == DownloadState.RUNNING ||
+        item.state == DownloadState.PENDING ||
+        item.state == DownloadState.PAUSED
+    val canOpen = item.state == DownloadState.COMPLETE
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = canOpen) { onOpen(item) }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(SheetRowBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.Download,
+                contentDescription = null,
+                tint = if (active) ChromeAccent else ChromeHintColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.fileName,
+                color = if (canOpen) ChromeTextColor else ChromeTextColor.copy(alpha = 0.75f),
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = downloadStatusText(item),
+                color = when (item.state) {
+                    DownloadState.FAILED, DownloadState.MISSING -> Color(0xFFF28B82)
+                    else -> ChromeHintColor
+                },
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.state == DownloadState.RUNNING || item.state == DownloadState.PENDING) {
+                LinearProgressIndicator(
+                    progress = { item.progress / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = ChromeAccent,
+                    trackColor = ChromeDivider
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable { onDelete(item) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Outlined.Delete,
+                contentDescription = "Delete download",
+                tint = ChromeHintColor,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+private fun downloadStatusText(item: DownloadItem): String = when (item.state) {
+    DownloadState.PENDING -> "Waiting to download…"
+    DownloadState.RUNNING -> "Downloading… ${item.progress}%"
+    DownloadState.PAUSED -> "Paused"
+    DownloadState.COMPLETE -> buildString {
+        append("Completed")
+        if (item.sizeBytes > 0) {
+            append(" · ")
+            append(formatFileSize(item.sizeBytes))
+        }
+    }
+    DownloadState.FAILED -> "Download failed"
+    DownloadState.MISSING -> "File not found"
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024) return String.format("%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024) return String.format("%.1f MB", mb)
+    return String.format("%.2f GB", mb / 1024.0)
+}
+
+@Composable
+internal fun DownloadConfirmDialog(
+    request: DownloadRequest,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Download file?") },
+        text = {
+            Column {
+                Text(request.fileName, fontSize = 15.sp)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = displayUrl(request.url),
+                    color = ChromeHintColor,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDownload) {
+                Text("Download", color = ChromeAccent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

@@ -2,7 +2,9 @@ package com.browserbro.app.browser
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -49,6 +51,9 @@ class BrowserController(context: Context) {
 
     /** Desktop-site mode persists across sessions (Chrome does the same). */
     val isDesktopMode: Boolean get() = prefs.getBoolean("desktop_site", false)
+
+    /** Set by the ViewModel to show the download permission/enqueue flow. */
+    var onDownloadRequested: ((DownloadRequest) -> Unit)? = null
 
     /** Switch every open tab between mobile and desktop rendering. */
     fun setDesktopMode(enabled: Boolean) {
@@ -132,6 +137,27 @@ class BrowserController(context: Context) {
         // Default WebChromeClient handles JS dialogs.
 
         webView.addJavascriptInterface(SnapshotBridge(this), "BbBroBridge")
+
+        // Hand downloads to the ViewModel so it can request storage access
+        // (API <= 28) and enqueue with the system DownloadManager.
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                val cookies = CookieManager.getInstance().getCookie(url).orEmpty()
+                val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val safeName = guessed
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    .ifBlank { "download" }
+                onDownloadRequested?.invoke(
+                    DownloadRequest(
+                        url = url,
+                        fileName = safeName,
+                        mimeType = mimeType ?: "application/octet-stream",
+                        userAgent = userAgent,
+                        cookies = cookies
+                    )
+                )
+            }
+        }
 
         if (tab.url.isNotBlank() && tab.url != "about:blank") {
             webView.loadUrl(tab.url)

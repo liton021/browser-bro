@@ -1,6 +1,11 @@
 package com.browserbro.app
 
 import android.app.Application
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.browserbro.app.ai.AgentLoop
@@ -10,6 +15,11 @@ import com.browserbro.app.ai.ChatMessage
 import com.browserbro.app.ai.GeminiEngine
 import com.browserbro.app.ai.Role
 import com.browserbro.app.browser.BrowserController
+import com.browserbro.app.browser.DownloadItem
+import com.browserbro.app.browser.DownloadRecord
+import com.browserbro.app.browser.DownloadRequest
+import com.browserbro.app.browser.DownloadState
+import com.browserbro.app.browser.DownloadStore
 import com.browserbro.app.browser.HOME_URL
 import com.browserbro.app.browser.BrowserTab
 import com.browserbro.app.data.BookmarkEntity
@@ -17,11 +27,14 @@ import com.browserbro.app.data.BrowserDao
 import com.browserbro.app.data.BrowserDatabase
 import com.browserbro.app.data.HistoryEntity
 import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
 
 /**
  * Central state holder. Owns the browser controller and the AI agent loop,
@@ -48,6 +61,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _bookmarkedUrls = MutableStateFlow<Set<String>>(emptySet())
     val bookmarkedUrls: StateFlow<Set<String>> = _bookmarkedUrls.asStateFlow()
 
+    private val downloadStore = DownloadStore(app)
+    private val _downloads = MutableStateFlow<List<DownloadItem>>(emptyList())
+    val downloads: StateFlow<List<DownloadItem>> = _downloads.asStateFlow()
+    private val _pendingDownload = MutableStateFlow<DownloadRequest?>(null)
+    val pendingDownload: StateFlow<DownloadRequest?> = _pendingDownload.asStateFlow()
+
     private val _activeTabId = MutableStateFlow<String?>(null)
     val activeTabId: StateFlow<String?> = _activeTabId.asStateFlow()
 
@@ -69,10 +88,24 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         com.browserbro.app.ai.SharedPrefsHolder.init(app)
+        browser.onDownloadRequested = { request -> _pendingDownload.value = request }
         // Start with one blank tab.
         newTab()
         viewModelScope.launch {
             _bookmarkedUrls.value = dao.getAllBookmarks().map { it.url }.toSet()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshDownloadsNow()
+            // Live progress only while something is actually downloading.
+            while (true) {
+                delay(2000)
+                val active = _downloads.value.any {
+                    it.state == DownloadState.PENDING ||
+                        it.state == DownloadState.RUNNING ||
+                        it.state == DownloadState.PAUSED
+                }
+                if (active) refreshDownloadsNow()
+            }
         }
     }
 
@@ -163,5 +196,153 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearHistory() {
         viewModelScope.launch { dao.clearHistory() }
+    }
+
+    // ---------- Downloads ----------
+
+    fun dismissPendingDownload() {
+        _pendingDownload.value = null
+    }
+
+    /**
+     * Hand a WebView download to the system DownloadManager. Files land in
+     * Downloads/BrowserBro/ so they show up in the phone's Files app too.
+     */
+    fun enqueueDownload(request: DownloadRequest) {
+        _pendingDownload.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val dm = getApplication<Application>()
+                    .getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val fileName = uniqueDownloadName(request.fileName)
+                val dmRequest = DownloadManager.Request(Uri.parse(request.url)).apply {
+                    setTitle(fileName)
+                    setDescription(request.url)
+                    setMimeType(request.mimeType)
+                    setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    )
+                    setAllowedOverMetered(true)
+                    setAllowedOverRoaming(true)
+                    if (request.cookies.isNotBlank()) {
+                        addRequestHeader("Cookie", request.cookies)
+                    }
+                    if (request.userAgent.isNotBlank()) {
+                        addRequestHeader("User-Agent", request.userAgent)
+                    }
+                    setDestinationInExternalPublicDir(
+                        Environment.DIRECTORY_DOWNLOADS,
+                        "BrowserBro/$fileName"
+                    )
+                }
+                val id = dm.enqueue(dmRequest)
+                downloadStore.add(
+                    DownloadRecord(
+                        id = id,
+                        url = request.url,
+                        fileName = fileName,
+                        mimeType = request.mimeType,
+                        startedAt = System.currentTimeMillis()
+                    )
+                )
+            } catch (e: Exception) {
+                // Nothing to show in the list; DownloadManager itself failed.
+            }
+            refreshDownloadsNow()
+        }
+    }
+
+    /** Reads live status/progress for every stored download. */
+    suspend fun refreshDownloadsNow() {
+        val records = downloadStore.all()
+        if (records.isEmpty()) {
+            _downloads.value = emptyList()
+            return
+        }
+        val dm = getApplication<Application>()
+            .getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+
+        val byId = mutableMapOf<Long, DownloadItem>()
+        runCatching {
+            val cursor = dm.query(DownloadManager.Query().setFilterById(*records.map { it.id }.toLongArray()))
+            cursor?.use { c ->
+                val idIdx = c.getColumnIndex(DownloadManager.COLUMN_ID)
+                val statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val doneIdx = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val totalIdx = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                while (c.moveToNext()) {
+                    val id = if (idIdx >= 0) c.getLong(idIdx) else continue
+                    val record = records.firstOrNull { it.id == id } ?: continue
+                    val status = if (statusIdx >= 0) c.getInt(statusIdx) else -1
+                    val done = if (doneIdx >= 0) c.getLong(doneIdx) else 0L
+                    val total = if (totalIdx >= 0) c.getLong(totalIdx) else -1L
+                    val progress = if (total > 0) ((done * 100) / total).toInt() else 0
+                    byId[id] = DownloadItem(
+                        id = id,
+                        fileName = record.fileName,
+                        url = record.url,
+                        mimeType = record.mimeType,
+                        state = status.toDownloadState(),
+                        progress = progress.coerceIn(0, 100),
+                        sizeBytes = total,
+                        startedAt = record.startedAt
+                    )
+                }
+            }
+        }
+
+        // Keep the store's order (newest first) and mark vanished IDs as missing.
+        _downloads.value = records.map { record ->
+            byId[record.id] ?: DownloadItem(
+                id = record.id,
+                fileName = record.fileName,
+                url = record.url,
+                mimeType = record.mimeType,
+                state = DownloadState.MISSING,
+                progress = 0,
+                sizeBytes = 0,
+                startedAt = record.startedAt
+            )
+        }
+    }
+
+    fun deleteDownload(item: DownloadItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dm = getApplication<Application>()
+                    .getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                // remove() also deletes the file for completed downloads.
+                dm.remove(item.id)
+            }
+            downloadStore.remove(item.id)
+            refreshDownloadsNow()
+        }
+    }
+
+    private fun uniqueDownloadName(name: String): String {
+        val existing = downloadStore.all().map { it.fileName }.toMutableSet()
+        runCatching {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "BrowserBro"
+            )
+            dir.listFiles()?.forEach { existing.add(it.name) }
+        }
+        if (name !in existing) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while ("$base ($i)$ext" in existing) i++
+        return "$base ($i)$ext"
+    }
+
+    private fun Int.toDownloadState(): DownloadState = when (this) {
+        DownloadManager.STATUS_PENDING -> DownloadState.PENDING
+        DownloadManager.STATUS_RUNNING -> DownloadState.RUNNING
+        DownloadManager.STATUS_PAUSED -> DownloadState.PAUSED
+        DownloadManager.STATUS_SUCCESSFUL -> DownloadState.COMPLETE
+        DownloadManager.STATUS_FAILED -> DownloadState.FAILED
+        else -> DownloadState.FAILED
     }
 }

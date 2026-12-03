@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -49,10 +50,12 @@ internal data class ChromeMenuActions(
     val canGoForward: Boolean = false,
     val isBookmarked: Boolean = false,
     val desktopMode: Boolean = false,
+    val hasActiveDownloads: Boolean = false,
     val onBack: () -> Unit = {},
     val onForward: () -> Unit = {},
     val onToggleBookmark: () -> Unit = {},
     val onReload: () -> Unit = {},
+    val onDownloads: () -> Unit = {},
     val onNewTab: () -> Unit = {},
     val onNewIncognitoTab: () -> Unit = {},
     val onHistory: () -> Unit = {},
@@ -77,7 +80,7 @@ internal fun ChromeMenuSurface(
         shape = RoundedCornerShape(16.dp),
         containerColor = ChromeMenuBg,
     ) {
-        // Quick actions row: back, forward, bookmark, reload.
+        // Quick actions row: back, forward, bookmark, downloads, reload.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -97,6 +100,14 @@ internal fun ChromeMenuSurface(
                 enabled = true
             ) {
                 onDismiss(); actions.onToggleBookmark()
+            }
+            MenuCircleButton(
+                icon = Icons.Filled.Download,
+                description = "Downloads",
+                enabled = true,
+                showDot = actions.hasActiveDownloads
+            ) {
+                onDismiss(); actions.onDownloads()
             }
             MenuCircleButton(Icons.Filled.Refresh, "Reload", true) {
                 onDismiss(); actions.onReload()
@@ -123,6 +134,9 @@ internal fun ChromeMenuSurface(
 
         MenuDivider()
 
+        MenuItem(Icons.Filled.Download, "Downloads") {
+            onDismiss(); actions.onDownloads()
+        }
         MenuItem(Icons.Filled.Star, "Bookmarks") {
             onDismiss(); actions.onBookmarks()
         }
@@ -193,6 +207,7 @@ private fun MenuCircleButton(
     icon: ImageVector,
     description: String,
     enabled: Boolean,
+    showDot: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
@@ -209,6 +224,16 @@ private fun MenuCircleButton(
             tint = if (enabled) ChromeTextColor else ChromeHintColor,
             modifier = Modifier.size(20.dp)
         )
+        if (showDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 7.dp, end = 8.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(ChromeAccent)
+            )
+        }
     }
 }
 

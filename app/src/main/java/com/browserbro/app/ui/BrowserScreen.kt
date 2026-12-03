@@ -1,8 +1,16 @@
 package com.browserbro.app.ui
 
+import android.Manifest
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.webkit.CookieManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,9 +68,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import com.browserbro.app.BrowserViewModel
 import com.browserbro.app.WebViewHost
 import com.browserbro.app.ai.AiAction
+import com.browserbro.app.browser.DownloadItem
+import com.browserbro.app.browser.DownloadRequest
+import com.browserbro.app.browser.DownloadState
 import com.browserbro.app.browser.HOME_URL
 import com.browserbro.app.data.BookmarkEntity
 import com.browserbro.app.data.HistoryEntity
@@ -78,6 +90,8 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
     val pendingAction by viewModel.agent.pendingAction.collectAsState()
     val bookmarkedUrls by viewModel.bookmarkedUrls.collectAsState()
     val desktopMode by viewModel.desktopMode.collectAsState()
+    val downloads by viewModel.downloads.collectAsState()
+    val pendingDownload by viewModel.pendingDownload.collectAsState()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -92,6 +106,27 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
     var showBookmarks by remember { mutableStateOf(false) }
     var showDeleteData by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
+
+    var downloadAwaitingPermission by remember { mutableStateOf<DownloadRequest?>(null) }
+
+    // Android 9 and below need WRITE_EXTERNAL_STORAGE to save into Downloads/.
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val request = downloadAwaitingPermission
+        downloadAwaitingPermission = null
+        if (granted && request != null) {
+            viewModel.enqueueDownload(request)
+            Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
+        } else if (!granted) {
+            Toast.makeText(
+                context,
+                "Storage permission is needed to save downloads",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     var findQuery by remember { mutableStateOf("") }
     var findCurrent by remember { mutableStateOf(0) }
@@ -145,6 +180,11 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         canGoForward = activeTab?.webView?.canGoForward() == true,
         isBookmarked = currentUrl.isNotBlank() && currentUrl in bookmarkedUrls,
         desktopMode = desktopMode,
+        hasActiveDownloads = downloads.any {
+            it.state == DownloadState.PENDING ||
+                it.state == DownloadState.RUNNING ||
+                it.state == DownloadState.PAUSED
+        },
         onBack = { activeTab?.webView?.goBack() },
         onForward = { activeTab?.webView?.goForward() },
         onToggleBookmark = { activeTab?.let { viewModel.toggleBookmark(it.url, it.title) } },
@@ -157,6 +197,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         onHistory = { showHistory = true },
         onDeleteBrowsingData = { showDeleteData = true },
         onBookmarks = { showBookmarks = true },
+        onDownloads = { showDownloads = true },
         onShare = {
             activeTab?.let { tab ->
                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -285,6 +326,15 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         )
     }
 
+    if (showDownloads) {
+        DownloadsSheet(
+            items = downloads,
+            onOpen = { item -> openDownload(context, item) },
+            onDelete = { viewModel.deleteDownload(it) },
+            onDismiss = { showDownloads = false }
+        )
+    }
+
     if (showDeleteData) {
         DeleteBrowsingDataDialog(
             onDismiss = { showDeleteData = false },
@@ -296,6 +346,28 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
                 }
                 if (cache) activeTab?.webView?.clearCache(true)
             }
+        )
+    }
+
+    pendingDownload?.let { request ->
+        DownloadConfirmDialog(
+            request = request,
+            onDownload = {
+                val needsPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    ) != PackageManager.PERMISSION_GRANTED
+                if (needsPermission) {
+                    downloadAwaitingPermission = request
+                    storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    viewModel.enqueueDownload(request)
+                    Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
+                }
+                viewModel.dismissPendingDownload()
+            },
+            onDismiss = { viewModel.dismissPendingDownload() }
         )
     }
 
@@ -472,6 +544,32 @@ private fun ChromeIconButton(icon: ImageVector, description: String, onClick: ()
             tint = ChromeIconColor,
             modifier = Modifier.size(24.dp)
         )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Downloads
+// ---------------------------------------------------------------------------
+private fun openDownload(context: Context, item: DownloadItem) {
+    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    val uri = dm.getUriForDownloadedFile(item.id)
+    if (uri == null) {
+        Toast.makeText(context, "File is not available yet", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, item.mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        // No viewer for this type: fall back to the system Downloads app.
+        try {
+            context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+        } catch (_: Exception) {
+            Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
+        }
     }
 }
 
