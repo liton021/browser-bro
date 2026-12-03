@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -252,12 +253,12 @@ private fun ChromeTopBar(
                     keyboardActions = KeyboardActions(onGo = {
                         if (urlText.isNotBlank()) onNavigate(urlText.trim())
                     }),
+                    cursorBrush = androidx.compose.ui.graphics.Brush.single(ChromeAccent),
                     shape = RoundedCornerShape(0.dp),
                     border = null,
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
-                        cursorColor = ChromeAccent,
                         focusedTextColor = ChromeTextColor,
                         unfocusedTextColor = ChromeTextColor
                     )
@@ -481,11 +482,11 @@ private fun ChatPanel(
                             input = ""
                         }
                     }),
+                    cursorBrush = androidx.compose.ui.graphics.Brush.single(ChromeAccent),
                     shape = RoundedCornerShape(20.dp),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = ChromeAccent,
                         unfocusedBorderColor = ChromeIconColor,
-                        cursorColor = ChromeAccent,
                         focusedTextColor = ChromeTextColor,
                         unfocusedTextColor = ChromeTextColor
                     )
