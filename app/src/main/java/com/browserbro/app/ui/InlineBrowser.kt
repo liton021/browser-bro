@@ -31,10 +31,12 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -108,7 +110,7 @@ internal fun InlineBrowserHeader(
                         sweepAngle = 260f,
                         useCenter = false,
                         topLeft = Offset(size.width * 0.22f, size.height * 0.22f),
-                        size = androidx.compose.ui.geometry.Size(
+                        size = Size(
                             size.width * 0.56f,
                             size.height * 0.56f
                         ),

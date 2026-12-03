@@ -321,7 +321,12 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
                 onClearChat = { viewModel.clearChat() },
                 onOpenSettings = { viewModel.openSettings() },
                 onModelChanged = { viewModel.refreshActiveAi() },
-                onThinkingChanged = { viewModel.setThinkingLevel(it) }
+                onThinkingChanged = { viewModel.setThinkingLevel(it) },
+                onOpenBrowser = { viewModel.showBrowserPanel(expand = true) },
+                onBrowseUrl = { input ->
+                    viewModel.navigate(input)
+                    viewModel.showBrowserPanel(expand = true)
+                }
             )
         }
 

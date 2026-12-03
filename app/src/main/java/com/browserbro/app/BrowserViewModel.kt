@@ -103,6 +103,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _showFullBrowser = MutableStateFlow(false)
     val showFullBrowser: StateFlow<Boolean> = _showFullBrowser.asStateFlow()
 
+    /** Address the full browser should open next, if any. */
+    private val _pendingBrowserUrl = MutableStateFlow<String?>(null)
+    val pendingBrowserUrl: StateFlow<String?> = _pendingBrowserUrl.asStateFlow()
+
     val userName: String get() = Prefs.get(onboardingPrefs, keyUserName, "")
 
     val agent: AgentLoop = AgentLoop(

@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.browserbro.app.browser.BrowserController
 import com.browserbro.app.browser.BrowserTab
 import com.browserbro.app.ui.AiShellScreen
+import com.browserbro.app.ui.BrowserBroTheme
 import com.browserbro.app.ui.OnboardingScreen
 
 class MainActivity : ComponentActivity() {
