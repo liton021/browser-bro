@@ -280,23 +280,32 @@ class BrowserController(context: Context) {
             .append(", page=").append(info.scrollHeight).append(", viewport=")
             .append(info.innerWidth).append('x').append(info.innerHeight).append(")\n")
         sb.append("Interactive elements (").append(info.elements.size).append("):\n")
+        var elementsTruncated = false
         info.elements.forEach { e ->
+            if (sb.length > 6200) {
+                elementsTruncated = true
+                return@forEach
+            }
             if (e.ref in newRefs) sb.append('*')
             sb.append('[').append(e.ref).append("] ").append(e.role)
-            if (e.name.isNotBlank()) sb.append(" \"").append(e.name).append('"')
-            if (e.value.isNotBlank()) sb.append(" value=\"").append(e.value).append('"')
-            if (e.extra.isNotBlank()) sb.append(" (").append(e.extra).append(')')
+            if (e.name.isNotBlank()) sb.append(" \"").append(e.name.take(70)).append('"')
+            if (e.value.isNotBlank()) sb.append(" value=\"").append(e.value.take(60)).append('"')
+            if (e.extra.isNotBlank()) sb.append(" (").append(e.extra.take(50)).append(')')
             if (e.disabled) sb.append(" [disabled]")
             if (e.offscreen) sb.append(" [below fold]")
             sb.append('\n')
+        }
+        if (elementsTruncated) {
+            sb.append("(more elements below — scroll or re-read the page)\n")
         }
         if (info.moreCount > 0) {
             sb.append("(").append(info.moreCount).append(" more elements not shown)\n")
         }
         if (info.text.isNotBlank()) {
-            sb.append("\nPage text:\n").append(info.text)
+            val room = (9000 - sb.length).coerceAtLeast(600)
+            sb.append("\nPage text:\n").append(info.text.take(room))
         }
-        return sb.toString().take(9000)
+        return sb.toString()
     }
 
     // -----------------------------------------------------------------
@@ -517,7 +526,7 @@ class BrowserController(context: Context) {
             "enter", "return" -> KeyEvent.KEYCODE_ENTER
             "tab" -> KeyEvent.KEYCODE_TAB
             "escape", "esc" -> KeyEvent.KEYCODE_ESCAPE
-            "backspace" -> KeyEvent.KEYCODE_BACK
+            "backspace", "delete" -> KeyEvent.KEYCODE_DEL
             "space" -> KeyEvent.KEYCODE_SPACE
             "arrowdown", "down" -> KeyEvent.KEYCODE_DPAD_DOWN
             "arrowup", "up" -> KeyEvent.KEYCODE_DPAD_UP
@@ -707,7 +716,12 @@ class BrowserController(context: Context) {
 
     private fun decodeJsString(result: String?): String? {
         if (result == null || result == "null") return null
-        return runCatching { gson.fromJson(result, String::class.java) }.getOrNull()
+        val trimmed = result.trim()
+        if (trimmed.startsWith("\"")) {
+            return runCatching { gson.fromJson(trimmed, String::class.java) }.getOrNull()
+        }
+        // Booleans/numbers come back unquoted; return them as text.
+        return trimmed
     }
 
     // -----------------------------------------------------------------

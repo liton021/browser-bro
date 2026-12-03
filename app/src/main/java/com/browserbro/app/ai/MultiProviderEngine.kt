@@ -133,14 +133,14 @@ class MultiProviderEngine(
 
         val generation = JsonObject().apply {
             addProperty("temperature", 0.2)
-            addProperty("maxOutputTokens", 4096)
+            addProperty("maxOutputTokens", 8192)
         }
         if (model.contains("2.5") || model.contains("thinking")) {
             val budget = when (thinking) {
                 ThinkingLevel.OFF -> if (model.contains("pro")) 128 else 0
                 ThinkingLevel.LOW -> 1024
                 ThinkingLevel.MEDIUM -> 4096
-                ThinkingLevel.HIGH -> 12288
+                ThinkingLevel.HIGH -> 8192
             }
             generation.add("thinkingConfig", JsonObject().apply {
                 addProperty("includeThoughts", true)
@@ -196,7 +196,17 @@ class MultiProviderEngine(
         val candidate = candidates.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
             ?: return AgentDecision("${provider.name}: no content.", calls = emptyList())
         val parts = candidate.getAsJsonObject("content")?.getAsJsonArray("parts")
-            ?: return AgentDecision(null, calls = emptyList())
+        if (parts == null) {
+            val reason = candidate.get("finishReason")
+                ?.takeIf { it.isJsonPrimitive }?.asString
+            val message = if (!reason.isNullOrBlank() && reason != "STOP") {
+                "${provider.name} stopped before answering ($reason). " +
+                    "Try another model or rephrase the request."
+            } else {
+                "${provider.name} returned an empty answer. Try again."
+            }
+            return AgentDecision(message, calls = emptyList())
+        }
 
         val text = StringBuilder()
         val thoughts = StringBuilder()

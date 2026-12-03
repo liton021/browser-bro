@@ -86,7 +86,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         engine = engine,
         browser = browser,
         onMessage = { msg -> _messages.value = _messages.value + msg },
-        onActionResult = { /* could surface toasts here */ }
+        onActionResult = { result ->
+            // A handoff means the human must use the page, so get the chat out
+            // of the way instead of covering the site.
+            if (result.action is AiAction.Handoff) _showChat.value = false
+        }
     )
 
     init {

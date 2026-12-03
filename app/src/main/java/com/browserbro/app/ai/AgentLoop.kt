@@ -104,11 +104,17 @@ class AgentLoop(
 
                     if (decision.calls.isEmpty()) {
                         val answer = decision.text?.trim()
-                        if (!answer.isNullOrBlank()) {
-                            val msg = ChatMessage(Role.ASSISTANT, answer)
-                            conversation.add(msg)
-                            onMessage(msg)
-                        }
+                        val msg = ChatMessage(
+                            Role.ASSISTANT,
+                            if (!answer.isNullOrBlank()) {
+                                answer
+                            } else {
+                                "I didn't get a usable answer from the model. " +
+                                    "Try again, or switch to another model."
+                            }
+                        )
+                        conversation.add(msg)
+                        onMessage(msg)
                         finished = true
                         break
                     }
