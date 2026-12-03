@@ -14,6 +14,8 @@ import com.browserbro.app.ai.AiEngine
 import com.browserbro.app.ai.ChatMessage
 import com.browserbro.app.ai.MultiProviderEngine
 import com.browserbro.app.ai.Role
+import com.browserbro.app.ai.AiProviderStore
+import com.browserbro.app.ai.Prefs
 import com.browserbro.app.browser.BrowserController
 import com.browserbro.app.browser.DownloadItem
 import com.browserbro.app.browser.DownloadRecord
@@ -41,6 +43,10 @@ import java.io.File
  * and bridges them to the UI via StateFlows.
  */
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val onboardingPrefs = "browser_bro_prefs"
+    private val keyOnboardingComplete = "onboarding_complete"
+    private val keyUserName = "user_name"
 
     private val dao: BrowserDao = BrowserDatabase.get(app).browserDao()
 
@@ -82,6 +88,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _showSettings = MutableStateFlow(false)
     val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
 
+    private val _onboardingComplete = MutableStateFlow(false)
+    val onboardingComplete: StateFlow<Boolean> = _onboardingComplete.asStateFlow()
+
+    val userName: String get() = Prefs.get(onboardingPrefs, keyUserName, "")
+
     val agent: AgentLoop = AgentLoop(
         engine = engine,
         browser = browser,
@@ -96,6 +107,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     init {
         com.browserbro.app.ai.SharedPrefsHolder.init(app)
         _activeAi.value = com.browserbro.app.ai.AiProviderStore.activeProvider()
+        // First launch shows the Cosmos setup flow until it has been finished
+        // (or a provider already exists from before onboarding was added).
+        _onboardingComplete.value =
+            Prefs.get(onboardingPrefs, keyOnboardingComplete, "") == "1" ||
+                AiProviderStore.all().isNotEmpty()
         browser.onDownloadRequested = { request -> _pendingDownload.value = request }
         // Start with one blank tab.
         newTab()
@@ -165,6 +181,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshTabs()
         _activeTabId.value = browser.active?.id
+    }
+
+    /** Called when the user finishes the first-run setup flow. */
+    fun completeOnboarding(name: String) {
+        Prefs.set(onboardingPrefs, keyUserName, name.trim())
+        Prefs.set(onboardingPrefs, keyOnboardingComplete, "1")
+        refreshActiveAi()
+        _onboardingComplete.value = true
     }
 
     fun toggleChat() {
