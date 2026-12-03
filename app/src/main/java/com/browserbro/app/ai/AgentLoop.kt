@@ -189,6 +189,13 @@ class AgentLoop(
                         )
                         failures = 0
                     }
+
+                    // A handoff means a human is now driving; stop touching the
+                    // page until the user asks again.
+                    if (call.action is AiAction.Handoff) {
+                        finished = true
+                        break
+                    }
                 }
 
                 if (!finished) {

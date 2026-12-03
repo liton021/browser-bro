@@ -133,10 +133,22 @@ internal fun AiChatScreen(
     val clipboard = LocalClipboardManager.current
 
     val visible = remember(messages) {
-        messages.filter {
+        val filtered = messages.filter {
             it.role != Role.TOOL && it.role != Role.SYSTEM &&
                 !(it.role == Role.ASSISTANT && it.toolName != null)
         }
+        // One turn can produce a dozen reasoning fragments; keep them in a
+        // single collapsible block instead of flooding the chat.
+        val merged = mutableListOf<ChatMessage>()
+        filtered.forEach { message ->
+            val last = merged.lastOrNull()
+            if (message.role == Role.THOUGHT && last?.role == Role.THOUGHT) {
+                merged[merged.lastIndex] = last.copy(text = last.text + "\n\n" + message.text)
+            } else {
+                merged.add(message)
+            }
+        }
+        merged
     }
     val canSend = input.isNotBlank() && !running
     val thinking = provider?.thinkingLevel ?: ThinkingLevel.MEDIUM
