@@ -101,13 +101,19 @@ data class AiProvider(
     val baseUrl: String,
     val apiKey: String,
     val models: List<String>,
-    val activeModel: String
+    val activeModel: String,
+    /** Nullable so old saved providers (without this field) still load. */
+    val thinkingKey: String? = null
 ) {
     val type: AiProviderType get() = AiProviderType.fromKey(typeKey)
 
     /** Model that requests should use, with a safe fallback. */
     val resolvedModel: String
         get() = activeModel.ifBlank { models.firstOrNull().orEmpty() }
+
+    /** Reasoning depth the user picked for this provider. */
+    val thinkingLevel: ThinkingLevel
+        get() = ThinkingLevel.fromKey(thinkingKey)
 }
 
 /**
@@ -200,6 +206,14 @@ object AiProviderStore {
         }
         saveAll(list)
         setActiveProvider(providerId)
+    }
+
+    /** Remembers the reasoning depth for a provider. */
+    fun setThinkingLevel(providerId: String, level: ThinkingLevel) {
+        val list = all().map {
+            if (it.id == providerId) it.copy(thinkingKey = level.name) else it
+        }
+        saveAll(list)
     }
 
     fun newId(): String = UUID.randomUUID().toString()

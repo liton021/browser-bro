@@ -160,8 +160,19 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun openChat() { _showChat.value = true }
     fun closeChat() { _showChat.value = false }
 
+    /** Live step timeline of the running agent. */
+    val agentSteps: kotlinx.coroutines.flow.StateFlow<List<com.browserbro.app.ai.AgentStep>>
+        get() = agent.steps
+
     /** Re-reads the active provider/model after Settings or the picker changes it. */
     fun refreshActiveAi() {
+        _activeAi.value = com.browserbro.app.ai.AiProviderStore.activeProvider()
+    }
+
+    /** Changes how deeply the active provider reasons before acting. */
+    fun setThinkingLevel(level: com.browserbro.app.ai.ThinkingLevel) {
+        val provider = com.browserbro.app.ai.AiProviderStore.activeProvider() ?: return
+        com.browserbro.app.ai.AiProviderStore.setThinkingLevel(provider.id, level)
         _activeAi.value = com.browserbro.app.ai.AiProviderStore.activeProvider()
     }
 
@@ -189,6 +200,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun approveAction(action: AiAction) { agent.approve(action) }
+    fun allowAllActions() { agent.approveAll() }
     fun denyAction(action: AiAction) { agent.deny(action) }
     fun stopAgent() { agent.stop() }
 

@@ -37,10 +37,13 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,9 +53,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +77,9 @@ import com.browserbro.app.BuildConfig
 import com.browserbro.app.ai.AiProvider
 import com.browserbro.app.ai.AiProviderStore
 import com.browserbro.app.ai.AiProviderType
+import com.browserbro.app.ai.ModelFetcher
+import com.browserbro.app.ai.ThinkingLevel
+import kotlinx.coroutines.launch
 
 private val DangerRed = Color(0xFFF28B82)
 private val AddCardBg = Color(0xFF292A2D)
@@ -654,6 +662,42 @@ private fun ProviderEditorScreen(
     var showKey by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var thinking by remember { mutableStateOf(initial?.thinkingLevel ?: ThinkingLevel.MEDIUM) }
+    var fetching by remember { mutableStateOf(false) }
+    var fetched by remember { mutableStateOf<List<String>?>(null) }
+    var fetchError by remember { mutableStateOf<String?>(null) }
+    var modelFilter by remember { mutableStateOf("") }
+    var autoFetchDone by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun runFetch() {
+        if (fetching) return
+        fetching = true
+        fetchError = null
+        scope.launch {
+            ModelFetcher.fetch(type, baseUrl.trim(), apiKey.trim())
+                .onSuccess { list ->
+                    fetched = list
+                    if (models.isEmpty() && list.isNotEmpty()) {
+                        models = listOf(list.first())
+                        activeModel = list.first()
+                    }
+                }
+                .onFailure { failure ->
+                    fetchError = failure.message ?: "Could not fetch models."
+                }
+            fetching = false
+        }
+    }
+
+    LaunchedEffect(initial?.id) {
+        // Opening an existing provider fetches its live model list once.
+        val saved = initial
+        if (saved != null && saved.apiKey.isNotBlank() && !autoFetchDone) {
+            autoFetchDone = true
+            runFetch()
+        }
+    }
 
     fun addModels() {
         val parts = newModel.split(',', '\n')
@@ -686,7 +730,8 @@ private fun ProviderEditorScreen(
             baseUrl = cleanBase,
             apiKey = apiKey.trim(),
             models = cleanModels,
-            activeModel = activeModel.takeIf { it in cleanModels } ?: cleanModels.first()
+            activeModel = activeModel.takeIf { it in cleanModels } ?: cleanModels.first(),
+            thinkingKey = thinking.name
         )
         AiProviderStore.upsert(provider)
         if (wasEmpty) AiProviderStore.setActiveProvider(provider.id)
@@ -799,6 +844,85 @@ private fun ProviderEditorScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(ChromeAccent.copy(alpha = 0.12f))
+                            .border(1.dp, ChromeAccent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                            .clickable(enabled = !fetching) { runFetch() }
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (fetching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = ChromeAccent,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                Icons.Filled.Refresh,
+                                contentDescription = null,
+                                tint = ChromeAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = if (fetching) {
+                                "Fetching from API…"
+                            } else {
+                                "Fetch models from API"
+                            },
+                            color = ChromeTextColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                fetchError?.let {
+                    Text(text = it, color = DangerRed, fontSize = 12.sp)
+                }
+
+                val fetchedModels = fetched.orEmpty()
+                val available = fetchedModels
+                    .filterNot { it in models }
+                    .filter { modelFilter.isBlank() || it.contains(modelFilter.trim(), true) }
+                if (fetchedModels.isNotEmpty()) {
+                    FieldLabel(
+                        "Available on your key",
+                        if (available.size > 40) "40 of ${available.size}" else "${available.size}"
+                    )
+                    if (fetchedModels.size > 8) {
+                        SettingsTextField(
+                            value = modelFilter,
+                            onValueChange = { modelFilter = it },
+                            label = "Filter models",
+                            placeholder = "e.g. flash, gpt-4o, deepseek"
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        available.take(40).forEach { candidate ->
+                            SuggestionChip(candidate) {
+                                models = (models + candidate).distinct()
+                                if (activeModel.isBlank()) activeModel = candidate
+                            }
+                        }
+                    }
+                    if (available.isEmpty()) {
+                        Text(
+                            text = if (fetchedModels.isEmpty()) "" else "Every fetched model is already added.",
+                            color = ChromeHintColor,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsTextField(
                         value = newModel,
                         onValueChange = { newModel = it },
@@ -839,6 +963,25 @@ private fun ProviderEditorScreen(
                         }
                     }
                 }
+
+                FieldLabel("Reasoning depth", thinking.label)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThinkingLevel.entries.forEach { level ->
+                        TypePill(label = level.label, selected = level == thinking) {
+                            thinking = level
+                        }
+                    }
+                }
+                Text(
+                    text = "Used by models that support thinking (Gemini 2.5, o-series, " +
+                        "DeepSeek R1, OpenRouter reasoners). Other models just get a depth hint.",
+                    color = ChromeHintColor,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
 
                 error?.let {
                     Text(text = it, color = DangerRed, fontSize = 13.sp)

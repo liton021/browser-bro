@@ -95,6 +95,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
     val pendingDownload by viewModel.pendingDownload.collectAsState()
     val showChat by viewModel.showChat.collectAsState()
     val chatMessages by viewModel.messages.collectAsState()
+    val agentSteps by viewModel.agentSteps.collectAsState()
     val agentRunning by viewModel.agent.running.collectAsState()
     val activeAi by viewModel.activeAi.collectAsState()
 
@@ -287,6 +288,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         if (showChat) {
             AiChatScreen(
                 messages = chatMessages,
+                steps = agentSteps,
                 running = agentRunning,
                 provider = activeAi,
                 onSend = { viewModel.sendMessage(it) },
@@ -294,7 +296,8 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
                 onClose = { viewModel.closeChat() },
                 onClearChat = { viewModel.clearChat() },
                 onOpenSettings = { viewModel.openSettings() },
-                onModelChanged = { viewModel.refreshActiveAi() }
+                onModelChanged = { viewModel.refreshActiveAi() },
+                onThinkingChanged = { viewModel.setThinkingLevel(it) }
             )
         }
 
@@ -407,6 +410,7 @@ fun BrowserScreen(viewModel: BrowserViewModel) {
         PermissionDialog(
             action = action,
             onApprove = { viewModel.approveAction(action) },
+            onAllowAll = { viewModel.allowAllActions() },
             onDeny = { viewModel.denyAction(action) }
         )
     }
@@ -611,6 +615,7 @@ private fun openDownload(context: Context, item: DownloadItem) {
 private fun PermissionDialog(
     action: AiAction,
     onApprove: () -> Unit,
+    onAllowAll: () -> Unit,
     onDeny: () -> Unit
 ) {
     AlertDialog(
@@ -631,7 +636,12 @@ private fun PermissionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onApprove) { Text("Allow", color = ChromeAccent) }
+            Row {
+                TextButton(onClick = onAllowAll) {
+                    Text("Allow all", color = ChromeHintColor)
+                }
+                TextButton(onClick = onApprove) { Text("Allow", color = ChromeAccent) }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDeny) { Text("Deny") }
