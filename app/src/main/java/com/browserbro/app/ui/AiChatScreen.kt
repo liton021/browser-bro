@@ -89,8 +89,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -150,6 +152,7 @@ internal fun AiChatScreen(
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val haptics = LocalHapticFeedback.current
 
     val visible = remember(messages) {
         val filtered = messages.filter {
@@ -174,6 +177,7 @@ internal fun AiChatScreen(
     fun submit() {
         val text = input.trim()
         if (text.isEmpty() || running) return
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         input = ""
         onSend(text)
     }

@@ -107,6 +107,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _inlineBrowserExpanded = MutableStateFlow(false)
     val inlineBrowserExpanded: StateFlow<Boolean> = _inlineBrowserExpanded.asStateFlow()
 
+    /** True once the user opens the panel themselves; auto-collapse then stops. */
+    private val _panelPinned = MutableStateFlow(false)
+    val panelPinned: StateFlow<Boolean> = _panelPinned.asStateFlow()
+
     /** Set when the user asks for the full browser UI. */
     private val _showFullBrowser = MutableStateFlow(false)
     val showFullBrowser: StateFlow<Boolean> = _showFullBrowser.asStateFlow()
@@ -249,9 +253,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- AI-first shell (inline browser) ----------
 
     /** Opens the inline panel; the tab itself lives on in the background. */
-    fun showBrowserPanel(expand: Boolean = false) {
+    fun showBrowserPanel(expand: Boolean = false, pinned: Boolean = false) {
         _showInlineBrowser.value = true
         if (expand) _inlineBrowserExpanded.value = true
+        if (pinned) _panelPinned.value = true
     }
 
     fun hideBrowserPanel() {
@@ -259,15 +264,19 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         // pick the page up again whenever it needs to.
         _showInlineBrowser.value = false
         _inlineBrowserExpanded.value = false
+        _panelPinned.value = false
     }
 
     fun toggleBrowserPanelExpanded() {
         if (!_showInlineBrowser.value) {
             _showInlineBrowser.value = true
             _inlineBrowserExpanded.value = true
+            _panelPinned.value = true
             return
         }
         _inlineBrowserExpanded.value = !_inlineBrowserExpanded.value
+        // A deliberate drag/tap means the user is in charge from now on.
+        _panelPinned.value = _inlineBrowserExpanded.value
     }
 
     fun openFullBrowser() { _showFullBrowser.value = true }
@@ -291,8 +300,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         if (running) {
             _showInlineBrowser.value = true
             _inlineBrowserExpanded.value = true
-        } else {
-            // Keep the panel (and its tab) around, just shrink it down.
+        } else if (!_panelPinned.value) {
+            // Keep the panel (and its tab) around, just shrink it down, unless
+            // the user opened it themselves and wants to keep watching.
             _inlineBrowserExpanded.value = false
         }
     }

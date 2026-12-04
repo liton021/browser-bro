@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,9 +89,27 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
         label = "panelHeight"
     )
 
-    // Auto-open while the AI works, collapse when the answer lands. The tab
-    // itself is never disposed.
-    LaunchedEffect(running) { viewModel.onAgentActivityChanged(running) }
+    // Auto-open while the AI works; after the answer lands, keep the final page
+    // visible briefly, then collapse (unless the user pinned the panel).
+    LaunchedEffect(running) {
+        if (running) {
+            viewModel.onAgentActivityChanged(true)
+        } else {
+            kotlinx.coroutines.delay(2200)
+            viewModel.onAgentActivityChanged(false)
+        }
+    }
+
+    // Back unwinds the shell instead of leaving the app.
+    androidx.activity.compose.BackHandler(
+        enabled = showFullBrowser || showSettings || (showInlineBrowser && inlineExpanded)
+    ) {
+        when {
+            showSettings -> viewModel.closeSettings()
+            showFullBrowser -> viewModel.closeFullBrowser()
+            inlineExpanded -> viewModel.toggleBrowserPanelExpanded()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(CosmosBg)) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -141,6 +160,17 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
 
                 if (showInlineBrowser && (currentUrl.isBlank() || currentUrl == HOME_URL)) {
                     EmptyInlineBrowser(onOpenFullBrowser = { viewModel.openFullBrowser() })
+                }
+
+                // Collapsed peek is a preview, not a page you accidentally scroll:
+                // tapping it expands the panel. This also stops the WebView from
+                // stealing touch/keyboard focus while you chat.
+                if (showInlineBrowser && !inlineExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { viewModel.toggleBrowserPanelExpanded() }
+                    )
                 }
 
                 if (isLoading) {
