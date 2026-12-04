@@ -52,14 +52,12 @@ fun WebViewHost(
     Box(modifier = modifier) {
         AndroidView(
             factory = { context ->
-                WebView(context)
+                // Reuse the tab's WebView so moving between the inline panel and
+                // the full browser never reloads the page or loses scroll/input.
+                controller.obtainWebView(context, tab, onPageFinished)
             },
             modifier = Modifier.fillMaxSize(),
-            update = { webView ->
-                if (tab.webView != webView) {
-                    controller.attachWebView(tab, webView, onPageFinished)
-                }
-            }
+            update = { controller.updateWebViewCallback(tab, onPageFinished) }
         )
     }
 }

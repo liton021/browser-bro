@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
@@ -31,7 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.browserbro.app.BrowserViewModel
@@ -85,11 +88,15 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
     }
 
     // Collapsed = a compact peek of the page; expanded = most of the screen.
+    // Dragging the handle resizes freely between the two.
+    var panelHeightOverride by remember { mutableStateOf<Dp?>(null) }
+    val basePanelHeight = if (inlineExpanded) 420.dp else 160.dp
     val panelHeight by animateDpAsState(
-        targetValue = if (inlineExpanded) 420.dp else 160.dp,
+        targetValue = panelHeightOverride ?: basePanelHeight,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "panelHeight"
     )
+    val density = LocalDensity.current
 
     // Auto-open while the AI works; after the answer lands, keep the final page
     // visible briefly, then collapse (unless the user pinned the panel).
@@ -113,7 +120,7 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(CosmosBg)) {
+    Box(modifier = Modifier.fillMaxSize().background(CosmosBg).imePadding()) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (showInlineBrowser) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -130,13 +137,23 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                     AiActivityStrip(step = steps.lastOrNull(), running = running)
                     PanelDragHandle(
                         expanded = inlineExpanded,
-                        onToggle = { viewModel.toggleBrowserPanelExpanded() }
+                        onToggle = {
+                            panelHeightOverride = null
+                            viewModel.toggleBrowserPanelExpanded()
+                        },
+                        onDrag = { delta ->
+                            val deltaDp = with(density) { delta.toDp() }
+                            val current = panelHeightOverride ?: basePanelHeight
+                            panelHeightOverride = (current + deltaDp).coerceIn(140.dp, 620.dp)
+                        }
                     )
                 }
             }
 
             // Every tab's WebView is mounted here and only alpha/size-hidden,
             // so background tabs keep loading and remain readable by the AI.
+            // While the full browser is open, that surface owns the WebViews.
+            if (!showFullBrowser) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -185,6 +202,7 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                         trackColor = CosmosTileBg
                     )
                 }
+            }
             }
 
             AiChatScreen(

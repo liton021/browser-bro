@@ -145,6 +145,7 @@ internal fun PanelDragHandle(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    onDrag: (Float) -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val progress by animateFloatAsState(
@@ -174,7 +175,10 @@ internal fun PanelDragHandle(
                             }
                         }
                     },
-                    onVerticalDrag = { _, dragAmount -> total += dragAmount }
+                    onVerticalDrag = { _, dragAmount ->
+                        total += dragAmount
+                        onDrag(dragAmount)
+                    }
                 )
             },
         contentAlignment = Alignment.Center

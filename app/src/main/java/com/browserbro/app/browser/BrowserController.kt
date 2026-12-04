@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.URLUtil
@@ -115,6 +116,41 @@ class BrowserController(context: Context) {
 
     val tabList: List<BrowserTab> get() = tabs.toList()
     val active: BrowserTab? get() = activeTab
+
+    // Latest UI callback per tab, so a WebView can move between the inline panel
+    // and the full browser without being recreated or reloaded.
+    private val pageCallbacks = mutableMapOf<String, (BrowserTab, String, String) -> Unit>()
+
+    /**
+     * Returns the tab's existing WebView if there is one, creating it only once.
+     * Reusing the instance preserves scroll position, form input and page state
+     * when the user switches between the chat panel and the full browser.
+     */
+    fun obtainWebView(
+        context: Context,
+        tab: BrowserTab,
+        onPageFinished: (BrowserTab, String, String) -> Unit
+    ): WebView {
+        pageCallbacks[tab.id] = onPageFinished
+        val existing = tab.webView
+        if (existing != null) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            return existing
+        }
+        val webView = WebView(context)
+        attachWebView(tab, webView) { finished, url, title ->
+            pageCallbacks[finished.id]?.invoke(finished, url, title)
+        }
+        return webView
+    }
+
+    /** Keeps callbacks current when Compose recomposes the host. */
+    fun updateWebViewCallback(
+        tab: BrowserTab,
+        onPageFinished: (BrowserTab, String, String) -> Unit
+    ) {
+        pageCallbacks[tab.id] = onPageFinished
+    }
 
     /** Switch every open tab between mobile and desktop rendering. */
     fun setDesktopMode(enabled: Boolean) {
