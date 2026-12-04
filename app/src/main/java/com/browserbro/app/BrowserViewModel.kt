@@ -146,7 +146,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             // A handoff means the human must use the page, so get the chat out
             // of the way instead of covering the site.
             if (result.action is AiAction.Handoff) _showChat.value = false
-        }
+        },
+        userName = { userName }
     )
 
     init {
@@ -334,6 +335,19 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val agentSteps: kotlinx.coroutines.flow.StateFlow<List<com.browserbro.app.ai.AgentStep>>
         get() = agent.steps
 
+    /** Last agent failure, shown with a retry action in the chat. */
+    val agentError: StateFlow<String?> get() = agent.lastError
+
+    private val _lastPrompt = MutableStateFlow("")
+
+    fun retryLastPrompt() {
+        agent.clearError()
+        val prompt = _lastPrompt.value
+        if (prompt.isNotBlank()) sendMessage(prompt)
+    }
+
+    fun dismissAgentError() { agent.clearError() }
+
     /** Re-reads the active provider/model after Settings or the picker changes it. */
     fun refreshActiveAi() {
         _activeAi.value = com.browserbro.app.ai.AiProviderStore.activeProvider()
@@ -369,6 +383,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             lower.startsWith("visit ") ||
             lower.startsWith("browse ")
         if (looksLikeBrowse) showBrowserPanel(expand = true)
+        _lastPrompt.value = text
         agent.run(text)
     }
 

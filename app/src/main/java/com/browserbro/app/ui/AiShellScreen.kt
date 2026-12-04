@@ -70,6 +70,7 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
     var downloadAwaitingPermission by remember { mutableStateOf<DownloadRequest?>(null) }
     val snapshots by viewModel.snapshots.collectAsState()
     val conversations by viewModel.conversations.collectAsState()
+    val agentError by viewModel.agentError.collectAsState()
     var showChatHistory by remember { mutableStateOf(false) }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
@@ -220,6 +221,9 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                 onThinkingChanged = { viewModel.setThinkingLevel(it) },
                 onOpenBrowser = { viewModel.showBrowserPanel(expand = true, pinned = true) },
                 onOpenHistory = { showChatHistory = true },
+                agentError = agentError,
+                onRetry = { viewModel.retryLastPrompt() },
+                onDismissError = { viewModel.dismissAgentError() },
                 snapshots = snapshots,
                 onOpenSnapshot = { url ->
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)

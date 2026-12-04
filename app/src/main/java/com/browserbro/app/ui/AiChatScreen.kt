@@ -1,6 +1,7 @@
 package com.browserbro.app.ui
 
 import android.widget.Toast
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
@@ -143,6 +145,9 @@ internal fun AiChatScreen(
     onOpenBrowser: () -> Unit,
     onBrowseUrl: (String) -> Unit,
     onOpenHistory: () -> Unit = {},
+    agentError: String? = null,
+    onRetry: () -> Unit = {},
+    onDismissError: () -> Unit = {},
     snapshots: List<PageSnapshot> = emptyList(),
     onOpenSnapshot: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -185,8 +190,13 @@ internal fun AiChatScreen(
     }
 
     LaunchedEffect(visible.size, steps.size, running) {
+        // Only follow the conversation if the user is already near the bottom,
+        // so reading an older answer is never yanked away by a new agent step.
+        val layout = listState.layoutInfo
+        val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val nearBottom = lastVisible >= layout.totalItemsCount - 3
         val count = visible.size
-        if (count > 0) listState.animateScrollToItem(count - 1)
+        if (count > 0 && nearBottom) listState.animateScrollToItem(count - 1)
     }
 
     Column(
@@ -241,6 +251,15 @@ internal fun AiChatScreen(
                                     .orEmpty()
                                 SavedAnswerStore.save(message.text, title = title)
                                 Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+                            },
+                            onShare = {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, message.text)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(send, "Share answer"))
+                                }
                             }
                         )
                         // The live timeline sits under the request it belongs
@@ -262,6 +281,14 @@ internal fun AiChatScreen(
                     }
                 }
             }
+        }
+
+        if (agentError != null && !running) {
+            AgentErrorCard(
+                message = agentError,
+                onRetry = onRetry,
+                onDismiss = onDismissError
+            )
         }
 
         ChatComposer(
@@ -435,6 +462,7 @@ private fun ChatMessageRow(
     message: ChatMessage,
     onCopy: () -> Unit,
     onSave: () -> Unit,
+    onShare: () -> Unit,
 ) {
     when (message.role) {
         Role.USER -> Row(
@@ -446,14 +474,19 @@ private fun ChatMessageRow(
 
         Role.THOUGHT -> ThoughtBlock(message.text)
 
-        Role.ASSISTANT -> AssistantMessage(text = message.text, onCopy = onCopy, onSave = onSave)
+        Role.ASSISTANT -> AssistantMessage(
+            text = message.text,
+            onCopy = onCopy,
+            onSave = onSave,
+            onShare = onShare
+        )
 
         else -> Unit
     }
 }
 
 @Composable
-private fun AssistantMessage(text: String, onCopy: () -> Unit, onSave: () -> Unit) {
+private fun AssistantMessage(text: String, onCopy: () -> Unit, onSave: () -> Unit, onShare: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start,
@@ -481,6 +514,14 @@ private fun AssistantMessage(text: String, onCopy: () -> Unit, onSave: () -> Uni
                         contentDescription = "Save answer",
                         tint = CosmosHint,
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+                IconButton(onClick = onShare, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = "Share answer",
+                        tint = CosmosHint,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -993,6 +1034,53 @@ private fun SuggestionCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Agent error with retry
+// ---------------------------------------------------------------------------
+@Composable
+private fun AgentErrorCard(message: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF2A2224))
+            .border(1.dp, FailRed.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Something went wrong",
+                color = CosmosText,
+                fontFamily = DmSansFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = message,
+                color = CosmosHint,
+                fontFamily = DmSansFamily,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        TextButton(onClick = onRetry) {
+            Text("Retry", color = CosmosAccent, fontFamily = DmSansFamily)
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = "Dismiss error",
+                tint = CosmosHint,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 

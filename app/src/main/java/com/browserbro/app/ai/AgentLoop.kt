@@ -27,7 +27,8 @@ class AgentLoop(
     private val engine: AiEngine,
     private val browser: BrowserController,
     private val onMessage: (ChatMessage) -> Unit,
-    private val onActionResult: (ActionResult) -> Unit
+    private val onActionResult: (ActionResult) -> Unit,
+    private val userName: () -> String = { "" }
 ) {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -43,6 +44,12 @@ class AgentLoop(
 
     private val _steps = MutableStateFlow<List<AgentStep>>(emptyList())
     val steps: StateFlow<List<AgentStep>> = _steps.asStateFlow()
+
+    /** Last failure, surfaced in the chat with a retry action. */
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    fun clearError() { _lastError.value = null }
 
     private var job: Job? = null
 
@@ -63,6 +70,20 @@ class AgentLoop(
 
         conversation.add(ChatMessage(Role.USER, text))
         onMessage(ChatMessage(Role.USER, text))
+        _lastError.value = null
+        // Light personalisation: the assistant knows who it is helping without
+        // the user having to repeat their name in every thread.
+        val name = userName().trim()
+        if (conversation.size == 1 && name.isNotBlank()) {
+            conversation.add(
+                0,
+                ChatMessage(
+                    Role.SYSTEM,
+                    "The user's name is $name. Use it naturally when it helps, " +
+                        "but never repeat it unnecessarily."
+                )
+            )
+        }
         _steps.value = emptyList()
         stepCounter = 0
         allowAll = false
@@ -211,6 +232,7 @@ class AgentLoop(
                 // Never leave the user with a frozen "running" state and no reason.
                 if (myGeneration == generation) {
                     val message = failure.message?.take(240) ?: failure.javaClass.simpleName
+                    _lastError.value = message
                     onMessage(
                         ChatMessage(
                             Role.ASSISTANT,

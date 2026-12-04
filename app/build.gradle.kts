@@ -16,7 +16,7 @@ android {
         // CI passes VERSION_CODE (workflow run number) so every release can be
         // installed as an update over the previous one. Local builds default to 1.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.0.9"
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
