@@ -261,6 +261,21 @@ class AgentLoop(
         stepCounter = 0
     }
 
+    /**
+     * Restores a saved thread so follow-up questions keep their context. Only
+     * real user/assistant turns are replayed to the model; tool traffic from the
+     * previous session would be meaningless to it.
+     */
+    fun restoreContext(messages: List<ChatMessage>) {
+        if (_running.value) return
+        reset()
+        conversation.addAll(
+            messages.filter {
+                (it.role == Role.USER || it.role == Role.ASSISTANT) && it.toolName == null
+            }
+        )
+    }
+
     fun approve(action: AiAction) {
         approvalFlags[action] = true
     }

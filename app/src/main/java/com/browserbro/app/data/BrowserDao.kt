@@ -40,4 +40,20 @@ interface BrowserDao {
 
     @Query("DELETE FROM bookmarks")
     suspend fun clearBookmarks()
+
+    // ---------- AI conversations ----------
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConversation(item: ConversationEntity)
+
+    @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
+    suspend fun getConversations(): List<ConversationEntity>
+
+    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
+    suspend fun getConversation(id: String): ConversationEntity?
+
+    @Query("DELETE FROM conversations WHERE id = :id")
+    suspend fun deleteConversation(id: String)
+
+    @Query("DELETE FROM conversations")
+    suspend fun clearConversations()
 }

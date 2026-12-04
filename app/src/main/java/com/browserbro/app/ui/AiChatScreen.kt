@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -141,6 +142,7 @@ internal fun AiChatScreen(
     onThinkingChanged: (ThinkingLevel) -> Unit,
     onOpenBrowser: () -> Unit,
     onBrowseUrl: (String) -> Unit,
+    onOpenHistory: () -> Unit = {},
     snapshots: List<PageSnapshot> = emptyList(),
     onOpenSnapshot: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -203,7 +205,8 @@ internal fun AiChatScreen(
                 input = ""
             },
             onModelClick = { showModelPicker = true },
-            onSavedClick = { showSaved = true }
+            onSavedClick = { showSaved = true },
+            onHistoryClick = onOpenHistory
         )
 
         if (visible.isEmpty() && !running) {
@@ -321,6 +324,7 @@ private fun ChatTopBar(
     onNewChat: () -> Unit,
     onModelClick: () -> Unit,
     onSavedClick: () -> Unit,
+    onHistoryClick: () -> Unit,
 ) {
     Column {
         Row(
@@ -342,6 +346,14 @@ private fun ChatTopBar(
             )
             Spacer(modifier = Modifier.weight(1f))
             ModelPill(provider = provider, onClick = onModelClick)
+            IconButton(onClick = onHistoryClick) {
+                Icon(
+                    Icons.Filled.History,
+                    contentDescription = "Chat history",
+                    tint = CosmosMuted,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
             IconButton(onClick = onSavedClick) {
                 Icon(
                     Icons.Filled.Bookmark,

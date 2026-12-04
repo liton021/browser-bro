@@ -30,14 +30,18 @@ import com.browserbro.app.browser.BrowserTab
 import com.browserbro.app.data.BookmarkEntity
 import com.browserbro.app.data.BrowserDao
 import com.browserbro.app.data.BrowserDatabase
+import com.browserbro.app.data.ConversationEntity
 import com.browserbro.app.data.HistoryEntity
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -99,6 +103,16 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _snapshots = MutableStateFlow<List<PageSnapshot>>(emptyList())
     val snapshots: StateFlow<List<PageSnapshot>> = _snapshots.asStateFlow()
 
+    // ---------- Chat history (persisted conversations) ----------
+    private val chatGson = Gson()
+    private val chatListType = object : TypeToken<List<ChatMessage>>() {}.type
+    private var conversationId = AiProviderStore.newId()
+    private var conversationCreatedAt = System.currentTimeMillis()
+    private var persistJob: Job? = null
+
+    private val _conversations = MutableStateFlow<List<ConversationEntity>>(emptyList())
+    val conversations: StateFlow<List<ConversationEntity>> = _conversations.asStateFlow()
+
     // --- AI-first shell state -------------------------------------------
     /** Inline browser panel visibility (collapsed by default, per design). */
     private val _showInlineBrowser = MutableStateFlow(false)
@@ -124,7 +138,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val agent: AgentLoop = AgentLoop(
         engine = engine,
         browser = browser,
-        onMessage = { msg -> _messages.value = _messages.value + msg },
+        onMessage = { msg ->
+            _messages.value = _messages.value + msg
+            schedulePersist()
+        },
         onActionResult = { result ->
             // A handoff means the human must use the page, so get the chat out
             // of the way instead of covering the site.
@@ -169,6 +186,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         newTab()
         viewModelScope.launch {
             _bookmarkedUrls.value = dao.getAllBookmarks().map { it.url }.toSet()
+        }
+        // Bring back the thread the user was last reading.
+        viewModelScope.launch(Dispatchers.IO) {
+            _conversations.value = dao.getConversations()
+            val latest = _conversations.value.firstOrNull()
+            if (latest != null) openConversation(latest.id)
         }
         viewModelScope.launch(Dispatchers.IO) {
             refreshDownloadsNow()
@@ -349,11 +372,89 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         agent.run(text)
     }
 
+    /** Starts a fresh thread, saving the current one into chat history first. */
     fun clearChat() {
-        _messages.value = emptyList()
-        snapshotStore.clear()
-        _snapshots.value = emptyList()
-        agent.reset()
+        stopAgent()
+        viewModelScope.launch(Dispatchers.IO) {
+            persistConversationNow()
+            withContext(Dispatchers.Main) {
+                conversationId = AiProviderStore.newId()
+                conversationCreatedAt = System.currentTimeMillis()
+                _messages.value = emptyList()
+                snapshotStore.clear()
+                _snapshots.value = emptyList()
+                agent.reset()
+            }
+            _conversations.value = dao.getConversations()
+        }
+    }
+
+    /** Opens a saved thread and restores the agent's context for follow-ups. */
+    fun openConversation(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val entity = dao.getConversation(id) ?: return@launch
+            val restored = runCatching {
+                chatGson.fromJson<List<ChatMessage>>(entity.messagesJson, chatListType)
+            }.getOrNull().orEmpty()
+            withContext(Dispatchers.Main) {
+                stopAgent()
+                conversationId = entity.id
+                conversationCreatedAt = entity.createdAt
+                _messages.value = restored
+                snapshotStore.clear()
+                _snapshots.value = emptyList()
+                agent.restoreContext(restored)
+            }
+        }
+    }
+
+    fun deleteConversation(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteConversation(id)
+            _conversations.value = dao.getConversations()
+            if (id == conversationId) {
+                withContext(Dispatchers.Main) {
+                    stopAgent()
+                    conversationId = AiProviderStore.newId()
+                    conversationCreatedAt = System.currentTimeMillis()
+                    _messages.value = emptyList()
+                    snapshotStore.clear()
+                    _snapshots.value = emptyList()
+                    agent.reset()
+                }
+            }
+        }
+    }
+
+    /** Debounced so a fast stream of agent steps doesn't hammer the database. */
+    private fun schedulePersist() {
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(500)
+            persistConversationNow()
+        }
+    }
+
+    private suspend fun persistConversationNow() {
+        val current = _messages.value
+        if (current.isEmpty()) return
+        val title = current.firstOrNull { it.role == Role.USER }
+            ?.text?.lineSequence()?.firstOrNull { it.isNotBlank() }
+            ?.trim()?.take(60)
+            ?.ifBlank { null } ?: "New chat"
+        val now = System.currentTimeMillis()
+        runCatching {
+            dao.upsertConversation(
+                ConversationEntity(
+                    id = conversationId,
+                    title = title,
+                    messagesJson = chatGson.toJson(current, chatListType),
+                    createdAt = conversationCreatedAt,
+                    updatedAt = now
+                )
+            )
+            _conversations.value = dao.getConversations()
+        }
     }
 
     /** Opens a page from a chat page card, keeping it inside the inline panel. */

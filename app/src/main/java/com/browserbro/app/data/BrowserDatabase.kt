@@ -5,7 +5,11 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [HistoryEntity::class, BookmarkEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [HistoryEntity::class, BookmarkEntity::class, ConversationEntity::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class BrowserDatabase : RoomDatabase() {
     abstract fun browserDao(): BrowserDao
 

@@ -66,6 +66,8 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
     var isLoading by remember { mutableStateOf(false) }
     var downloadAwaitingPermission by remember { mutableStateOf<DownloadRequest?>(null) }
     val snapshots by viewModel.snapshots.collectAsState()
+    val conversations by viewModel.conversations.collectAsState()
+    var showChatHistory by remember { mutableStateOf(false) }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
     val currentId = activeTab?.id
@@ -198,7 +200,8 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                 onOpenSettings = { viewModel.openSettings() },
                 onModelChanged = { viewModel.refreshActiveAi() },
                 onThinkingChanged = { viewModel.setThinkingLevel(it) },
-                onOpenBrowser = { viewModel.showBrowserPanel(expand = true) },
+                onOpenBrowser = { viewModel.showBrowserPanel(expand = true, pinned = true) },
+                onOpenHistory = { showChatHistory = true },
                 snapshots = snapshots,
                 onOpenSnapshot = { url ->
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -226,6 +229,27 @@ fun AiShellScreen(viewModel: BrowserViewModel) {
                 onClearHistory = { viewModel.clearHistory() }
             )
         }
+
+        if (showChatHistory) {
+            ChatHistorySheet(
+                conversations = conversations,
+                onOpen = {
+                    viewModel.openConversation(it)
+                    showChatHistory = false
+                },
+                onDelete = { viewModel.deleteConversation(it) },
+                onNewChat = {
+                    viewModel.clearChat()
+                    showChatHistory = false
+                },
+                onDismiss = { showChatHistory = false }
+            )
+        }
+    }
+
+    // Back unwinds the chat history sheet too.
+    androidx.activity.compose.BackHandler(enabled = showChatHistory) {
+        showChatHistory = false
     }
 
     pendingDownload?.let { request ->
